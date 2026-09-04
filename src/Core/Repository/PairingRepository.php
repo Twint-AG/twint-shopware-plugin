@@ -158,11 +158,40 @@ class PairingRepository
 
     public function markAsOrdering(string $pairingId): int|string
     {
+        // Atomic claim: only the first caller flips is_ordering 0 -> 1 and gets a
+        // non-zero affected-row count. Concurrent poll runs get 0 and must skip, so the
+        // express-checkout order is placed exactly once (prevents duplicate orders).
         return $this->db->executeStatement('
             UPDATE ' . PairingDefinition::ENTITY_NAME . '
             SET is_ordering = 1
+            WHERE id = :id AND is_ordering = 0', [
+            'id' => $pairingId,
+        ]);
+    }
+
+    /**
+     * Authoritative is_ordering read, straight from the base table.
+     *
+     * Pairing entities are hydrated through the twint_pairing_view (a `SELECT tp.*`
+     * view). A `SELECT *` view freezes its column list at creation time, so if the
+     * view was ever (re)created before the is_ordering column existed it silently
+     * omits is_ordering and every hydrated entity then reports isOrdering() === false
+     * even when the base row holds is_ordering = 1. Because a wrong "not ordering"
+     * result lets a successful / already-paid pairing be overwritten with CANCELLED,
+     * the cancellation guards must read the flag from the base table (where
+     * markAsOrdering() writes it), never from the view.
+     *
+     * @throws Exception
+     */
+    public function isOrdering(string $pairingId): bool
+    {
+        $value = $this->db->fetchOne('
+            SELECT is_ordering
+            FROM ' . PairingDefinition::ENTITY_NAME . '
             WHERE id = :id', [
             'id' => $pairingId,
         ]);
+
+        return (bool) $value;
     }
 }

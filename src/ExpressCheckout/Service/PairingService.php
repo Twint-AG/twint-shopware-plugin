@@ -33,6 +33,18 @@ class PairingService
         return $this->repository->loadInProcessPairings();
     }
 
+    /**
+     * Authoritative is_ordering flag, read from the base table (not the view). See
+     * PairingRepository::isOrdering() for why the cancellation guards must not rely
+     * on the view-hydrated entity flag.
+     *
+     * @throws Exception
+     */
+    public function isOrdering(string $pairingId): bool
+    {
+        return $this->repository->isOrdering($pairingId);
+    }
+
     public function persistOrderId(PairingEntity $pairing, string $orderId): EntityWrittenContainerEvent
     {
         return $this->persist($pairing, [
@@ -56,12 +68,18 @@ class PairingService
         ]);
     }
 
-    public function markAsFailed(PairingEntity $pairing): EntityWrittenContainerEvent
+    public function markAsFailed(PairingEntity $pairing, ?string $reason = null): EntityWrittenContainerEvent
     {
         $pairing->setStatus(PairingEntity::STATUS_FAILED);
-        return $this->persist($pairing, [
+        $data = [
             'status' => PairingEntity::STATUS_FAILED,
-        ]);
+        ];
+        if ($reason !== null) {
+            $pairing->setFailReason($reason);
+            $data['failReason'] = $reason;
+        }
+
+        return $this->persist($pairing, $data);
     }
 
     private function persist(PairingEntity $pairing, array $data): EntityWrittenContainerEvent

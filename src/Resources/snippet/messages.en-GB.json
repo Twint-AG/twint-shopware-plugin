@@ -6,7 +6,9 @@
             "paymentError": "Payment did not succeed, please try another payment method."
         },
         "notice": {
-            "hasProductInCart": "You have existing products in the shopping cart. Please review your shopping cart before continue."
+            "hasProductInCart": "You have existing products in the shopping cart. Please review your shopping cart before continue.",
+            "noShippingMethod": "TWINT Express Checkout isn't available for this cart right now because no matching shipping method was found. You can still complete your order using the normal checkout.",
+            "paymentMethodNotAvailable": "TWINT is not available for the items in your cart. Please choose another payment method."
         },
         "message": {
             "successPayment": "Your payment was successful"

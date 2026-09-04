@@ -27,6 +27,7 @@ use Twint\Core\Repository\PairingRepository;
 use Twint\Core\Service\PairingService;
 use Twint\Core\Service\PaymentService;
 use Twint\Core\Util\CryptoHandler;
+use Twint\ExpressCheckout\Exception\ExpressCheckoutUnavailableException;
 use Twint\ExpressCheckout\Exception\PairingException;
 use Twint\ExpressCheckout\Service\ExpressCheckoutServiceInterface;
 use Twint\ExpressCheckout\Service\ExpressPaymentService;
@@ -78,6 +79,11 @@ class CheckoutController extends StorefrontController
                     $this->cryptoService->hash((string) $pairing->pairingUuid()),
                     $context
                 ),
+            ]);
+        } catch (ExpressCheckoutUnavailableException $e) {
+            return $this->json([
+                'success' => true,
+                'content' => '<div class="alert alert-warning" role="alert">' . $this->trans($e->getSnippetKey()) . '</div>',
             ]);
         } catch (Throwable $e) {
             $this->logger->error('TWINT express checkout error: ' . $e->getMessage(), [
@@ -187,7 +193,9 @@ class CheckoutController extends StorefrontController
         ];
 
         if ($pairing->getStatus() === PairingEntity::STATUS_FAILED) {
-            $data['error-message'] = $this->trans('twintPayment.error.paymentError');
+            // Show the concrete failure reason when we captured one (e.g. an invalid-cart
+            // reason at order creation); otherwise fall back to the generic payment error.
+            $data['error-message'] = $pairing->getFailReason() ?? $this->trans('twintPayment.error.paymentError');
         }
 
         if (isset($data['orderId']) && ($data['orderId'] !== '' && $data['orderId'] !== '0')) {

@@ -77,6 +77,24 @@ class PaymentMethodUtil
     /**
      * @throws Exception
      */
+    public function getExpressCheckoutAvailabilityRuleId(): ?string
+    {
+        $methodId = $this->getExpressCheckoutMethodId();
+        if ($methodId === null) {
+            return null;
+        }
+
+        $ruleId = $this->connection->fetchOne(
+            'SELECT LOWER(HEX(availability_rule_id)) FROM `payment_method` WHERE `id` = ?',
+            [Uuid::fromHexToBytes($methodId)]
+        );
+
+        return is_string($ruleId) && $ruleId !== '' ? $ruleId : null;
+    }
+
+    /**
+     * @throws Exception
+     */
     private function getPaymentMethodIdByHandler(string $handlerIdentifier): ?string
     {
         if ($this->paymentMethodIds === null) {

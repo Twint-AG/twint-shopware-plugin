@@ -18,6 +18,8 @@ use Shopware\Core\Checkout\Customer\CustomerEntity;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
 use Shopware\Core\Checkout\Order\OrderEntity;
+use Shopware\Core\Checkout\Payment\Cart\Error\PaymentMethodBlockedError;
+use Shopware\Core\Checkout\Shipping\Cart\Error\ShippingMethodBlockedError;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Event\EntityWrittenContainerEvent;
@@ -74,9 +76,15 @@ class OnPaidHandler implements StateHandlerInterface
                 return;
             }
 
-            $this->logger->info("TWINT placing order for {$entity->getId()} {$entity->getToken()}");
+            // Atomically claim ordering for this pairing. If another poll run/process has
+            // already claimed it, skip: the monitor can invoke this handler repeatedly while
+            // the pairing stays PAIRING_ACTIVE, which would otherwise place the express-checkout
+            // order more than once (duplicate orders).
+            if ((int) $this->pairingRepository->markAsOrdering($entity->getId()) === 0) {
+                return;
+            }
 
-            $this->pairingRepository->markAsOrdering($entity->getId());
+            $this->logger->info("TWINT placing order for {$entity->getId()} {$entity->getToken()}");
 
             //Register customer
             list($customerEntity, $addressId) = $this->registerCustomer($entity);
@@ -128,8 +136,13 @@ class OnPaidHandler implements StateHandlerInterface
                 $this->pairingService->markAsFailed($entity);
             }
         } catch (Throwable $e) {
-            $this->pairingService->markAsFailed($entity);
-            $this->logger->error('TWINT error: ' . $e->getMessage());
+            $this->pairingService->markAsFailed($entity, $e->getMessage());
+            $this->logger->error(sprintf(
+                'TWINT PAID but order was NOT created - manual refund may be required. pairing=%s amount=%s reason=%s',
+                $entity->getId(),
+                (string) $entity->getAmount(),
+                $e->getMessage()
+            ));
             throw $e;
         }
     }
@@ -260,9 +273,42 @@ class OnPaidHandler implements StateHandlerInterface
         }
         $cart = $entity->getCart();
         $cart->setCustomerComment('');
+
+        $context = $this->context->getContext($entity->getSalesChannelId());
+
+        // The stored cart was built earlier (while the shopper was still a guest) and can carry
+        // stale, order-blocking availability errors for the payment or shipping method selected
+        // then. Express checkout finalises the order with the TWINT payment method and the
+        // shipping method the shopper picked in the app, so drop blocking errors that belong to a
+        // different payment/shipping method. An error for the method actually used is kept, so
+        // order() still (correctly) rejects a genuinely unavailable selection.
+        $currentPaymentMethodId = $context->getPaymentMethod()->getId();
+        $currentPaymentMethodName = (string) $context->getPaymentMethod()->getName();
+        $currentShippingMethodId = $context->getShippingMethod()->getId();
+        $currentShippingMethodName = (string) $context->getShippingMethod()->getName();
+        foreach ($cart->getErrors()->getElements() as $key => $error) {
+            if ($error instanceof PaymentMethodBlockedError) {
+                $blockedId = $error->getPaymentMethodId();
+                $belongsToCurrentMethod = $blockedId !== null
+                    ? $blockedId === $currentPaymentMethodId
+                    : $error->getName() === $currentPaymentMethodName;
+            } elseif ($error instanceof ShippingMethodBlockedError) {
+                $blockedId = $error->getShippingMethodId();
+                $belongsToCurrentMethod = $blockedId !== null
+                    ? $blockedId === $currentShippingMethodId
+                    : $error->getName() === $currentShippingMethodName;
+            } else {
+                continue;
+            }
+
+            if (!$belongsToCurrentMethod) {
+                $cart->getErrors()
+                    ->remove($key);
+            }
+        }
         $orderId = $this->cartService->order(
             $cart,
-            $this->context->getContext($entity->getSalesChannelId()),
+            $context,
             new RequestDataBag()
         );
 

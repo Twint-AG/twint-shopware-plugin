@@ -71,7 +71,7 @@ class MonitoringService
         $res = $this->paymentService->monitoring($pairing->getId(), $pairing->getSalesChannelId());
         $state = $res->getReturn();
         $this->pairingService->fetchCart($pairing, $this->context->getContext($pairing->getSalesChannelId()));
-        if (!$this->isChanged($pairing, $state) && $pairing->isTimedOut()) {
+        if (!$this->isChanged($pairing, $state) && $pairing->isTimedOut() && !$this->pairingService->isOrdering($pairing->getId())) {
             $this->paymentService->cancelFastCheckoutCheckIn($pairing);
             $this->pairingService->markAsCancelled($pairing);
         } elseif ($this->isChanged($pairing, $state)) {
@@ -116,7 +116,14 @@ class MonitoringService
                 break;
 
             case PairingStatus::NO_PAIRING:
-                $this->pairingService->markAsCancelled($entity);
+                // NO_PAIRING is also the normal end state once the fast-checkout order has
+                // been (or is being) placed - the pairing is consumed on the TWINT side.
+                // Only treat it as a cancellation when no order was ever started for this
+                // pairing; otherwise a concurrent poll would overwrite a successful DONE
+                // (or a FAILED) with CANCELLED.
+                if (!$this->pairingService->isOrdering($entity->getId())) {
+                    $this->pairingService->markAsCancelled($entity);
+                }
         }
 
         return $entity;

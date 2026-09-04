@@ -6,7 +6,9 @@
             "paymentError": "Il pagamento non è riuscito, si prega di provare un altro metodo di pagamento."
         },
         "notice": {
-            "hasProductInCart": "Ci sono già prodotti nel carrello. Si prega di controllare il carrello prima di continuar"
+            "hasProductInCart": "Ci sono già prodotti nel carrello. Si prega di controllare il carrello prima di continuar",
+            "noShippingMethod": "TWINT Express Checkout non è disponibile per questo carrello perché non è stato trovato alcun metodo di spedizione compatibile. Puoi comunque completare l'ordine tramite il checkout normale.",
+            "paymentMethodNotAvailable": "TWINT non è disponibile per gli articoli nel tuo carrello. Scegli un altro metodo di pagamento."
         },
         "message": {
             "successPayment": "Il pagamento è stato effettuato con successo."

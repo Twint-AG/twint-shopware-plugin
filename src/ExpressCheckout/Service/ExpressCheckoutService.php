@@ -25,6 +25,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Twint\Core\Repository\PairingRepository;
 use Twint\Core\Service\CurrencyService;
+use Twint\ExpressCheckout\Exception\ExpressCheckoutUnavailableException;
 use Twint\ExpressCheckout\Util\PaymentMethodUtil;
 use Twint\Sdk\Exception\SdkError;
 use Twint\Sdk\Value\Money;
@@ -67,7 +68,22 @@ class ExpressCheckoutService implements ExpressCheckoutServiceInterface
             );
         }
 
+        // Abort BEFORE starting the TWINT payment when the TWINT Express Checkout payment method
+        // itself is not available for this cart (its availability rule does not match). Otherwise the
+        // shopper would pay and the order would then fail at creation.
+        $ecAvailabilityRuleId = $this->paymentMethodUtil->getExpressCheckoutAvailabilityRuleId();
+        if ($ecAvailabilityRuleId !== null && !in_array($ecAvailabilityRuleId, $cart->getRuleIds(), true)) {
+            throw new ExpressCheckoutUnavailableException('twintPayment.notice.paymentMethodNotAvailable');
+        }
+
         $methods = $this->getShippingMethods($cart, $context, $request);
+
+        // Abort BEFORE starting the TWINT payment when the cart needs shipping but no shipping
+        // method is available for it. Otherwise the shopper would pay and the order would then
+        // fail at creation (paid but no order). The storefront shows the returned notice instead.
+        if ($this->cartRequiresShipping($cart) && $methods->count() === 0) {
+            throw new ExpressCheckoutUnavailableException('twintPayment.notice.noShippingMethod');
+        }
 
         $options = $this->buildShippingOptions($cart, $methods, $context);
 
@@ -159,6 +175,17 @@ class ExpressCheckoutService implements ExpressCheckoutServiceInterface
         }
 
         return new ShippingMethods(...$options);
+    }
+
+    private function cartRequiresShipping(Cart $cart): bool
+    {
+        foreach ($cart->getLineItems() as $lineItem) {
+            if (in_array(State::IS_PHYSICAL, $lineItem->getStates(), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function getShippingMethods(
