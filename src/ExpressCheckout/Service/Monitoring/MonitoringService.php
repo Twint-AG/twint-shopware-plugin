@@ -71,7 +71,9 @@ class MonitoringService
         $res = $this->paymentService->monitoring($pairing->getId(), $pairing->getSalesChannelId());
         $state = $res->getReturn();
         $this->pairingService->fetchCart($pairing, $this->context->getContext($pairing->getSalesChannelId()));
-        if (!$this->isChanged($pairing, $state) && $pairing->isTimedOut() && !$this->pairingService->isOrdering($pairing->getId())) {
+        if (!$this->isChanged($pairing, $state) && $pairing->isTimedOut() && !$this->pairingService->isOrdering(
+            $pairing->getId()
+        )) {
             $this->paymentService->cancelFastCheckoutCheckIn($pairing);
             $this->pairingService->markAsCancelled($pairing);
         } elseif ($this->isChanged($pairing, $state)) {

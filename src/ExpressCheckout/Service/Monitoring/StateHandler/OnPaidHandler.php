@@ -282,18 +282,26 @@ class OnPaidHandler implements StateHandlerInterface
         // shipping method the shopper picked in the app, so drop blocking errors that belong to a
         // different payment/shipping method. An error for the method actually used is kept, so
         // order() still (correctly) rejects a genuinely unavailable selection.
-        $currentPaymentMethodId = $context->getPaymentMethod()->getId();
-        $currentPaymentMethodName = (string) $context->getPaymentMethod()->getName();
-        $currentShippingMethodId = $context->getShippingMethod()->getId();
-        $currentShippingMethodName = (string) $context->getShippingMethod()->getName();
+        $currentPaymentMethodId = $context->getPaymentMethod()
+            ->getId();
+        $currentPaymentMethodName = (string) $context->getPaymentMethod()
+            ->getName();
+        $currentShippingMethodId = $context->getShippingMethod()
+            ->getId();
+        $currentShippingMethodName = (string) $context->getShippingMethod()
+            ->getName();
         foreach ($cart->getErrors()->getElements() as $key => $error) {
             if ($error instanceof PaymentMethodBlockedError) {
-                $blockedId = $error->getPaymentMethodId();
+                // getPaymentMethodId() only exists on Shopware >= 6.7; on 6.5/6.6 the
+                // error exposes only getName(), so fall back to matching by name there.
+                $blockedId = method_exists($error, 'getPaymentMethodId') ? $error->getPaymentMethodId() : null;
                 $belongsToCurrentMethod = $blockedId !== null
                     ? $blockedId === $currentPaymentMethodId
                     : $error->getName() === $currentPaymentMethodName;
             } elseif ($error instanceof ShippingMethodBlockedError) {
-                $blockedId = $error->getShippingMethodId();
+                // getShippingMethodId() only exists on Shopware >= 6.7; on 6.5/6.6 the
+                // error exposes only getName(), so fall back to matching by name there.
+                $blockedId = method_exists($error, 'getShippingMethodId') ? $error->getShippingMethodId() : null;
                 $belongsToCurrentMethod = $blockedId !== null
                     ? $blockedId === $currentShippingMethodId
                     : $error->getName() === $currentShippingMethodName;
@@ -306,11 +314,7 @@ class OnPaidHandler implements StateHandlerInterface
                     ->remove($key);
             }
         }
-        $orderId = $this->cartService->order(
-            $cart,
-            $context,
-            new RequestDataBag()
-        );
+        $orderId = $this->cartService->order($cart, $context, new RequestDataBag());
 
         return $this->reloadOrder($orderId);
     }

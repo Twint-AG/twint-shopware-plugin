@@ -26,9 +26,7 @@ class Migration1756880000AddFailReasonColumn extends MigrationStep
     public function update(Connection $connection): void
     {
         if (!$this->columnExists($connection, 'twint_pairing', 'fail_reason')) {
-            $connection->executeStatement(
-                'ALTER TABLE twint_pairing ADD COLUMN `fail_reason` TEXT NULL'
-            );
+            $connection->executeStatement('ALTER TABLE twint_pairing ADD COLUMN `fail_reason` TEXT NULL');
         }
 
         $sqls = [

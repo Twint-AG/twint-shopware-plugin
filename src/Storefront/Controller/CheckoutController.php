@@ -81,9 +81,17 @@ class CheckoutController extends StorefrontController
                 ),
             ]);
         } catch (ExpressCheckoutUnavailableException $e) {
+            // Self-contained inline styling: the storefront's .alert CSS is not loaded
+            // inside the TWINT modal, so style the notice here (padding + amber look).
+            $notice = '<div role="alert" style="margin:16px;padding:12px 16px;'
+                . 'border:1px solid #ffe69c;background:#fff3cd;color:#664d03;'
+                . 'border-radius:6px;font-size:14px;line-height:1.5;">'
+                . $this->trans($e->getSnippetKey())
+                . '</div>';
+
             return $this->json([
                 'success' => true,
-                'content' => '<div class="alert alert-warning" role="alert">' . $this->trans($e->getSnippetKey()) . '</div>',
+                'content' => $notice,
             ]);
         } catch (Throwable $e) {
             $this->logger->error('TWINT express checkout error: ' . $e->getMessage(), [
@@ -193,9 +201,11 @@ class CheckoutController extends StorefrontController
         ];
 
         if ($pairing->getStatus() === PairingEntity::STATUS_FAILED) {
-            // Show the concrete failure reason when we captured one (e.g. an invalid-cart
-            // reason at order creation); otherwise fall back to the generic payment error.
-            $data['error-message'] = $pairing->getFailReason() ?? $this->trans('twintPayment.error.paymentError');
+            // Only ever show the generic, localized payment error to the shopper. The
+            // concrete failure reason may be a raw technical exception message (e.g. a
+            // PHP error or DB error) which must never leak into the popup - it is kept in
+            // the pairing's fail_reason column and in the logs for support/debugging.
+            $data['error-message'] = $this->trans('twintPayment.error.paymentError');
         }
 
         if (isset($data['orderId']) && ($data['orderId'] !== '' && $data['orderId'] !== '0')) {
