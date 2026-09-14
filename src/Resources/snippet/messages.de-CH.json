@@ -6,7 +6,9 @@
             "paymentError": "Die Zahlung war nicht erfolgreich, bitte versuchen Sie eine andere Zahlungsmethode."
         },
         "notice": {
-            "hasProductInCart": "Es sind bereits Produkte im Warenkorb. Bitte überprüfen Sie Ihren Warenkorb, bevor Sie fortfahren."
+            "hasProductInCart": "Es sind bereits Produkte im Warenkorb. Bitte überprüfen Sie Ihren Warenkorb, bevor Sie fortfahren.",
+            "noShippingMethod": "TWINT Express Checkout ist für diesen Warenkorb derzeit nicht verfügbar, da keine passende Versandart gefunden wurde. Sie können Ihre Bestellung wie gewohnt über den normalen Checkout abschliessen.",
+            "paymentMethodNotAvailable": "TWINT ist für die Artikel in Ihrem Warenkorb nicht verfügbar. Bitte wählen Sie eine andere Zahlungsart."
         },
         "message": {
             "successPayment": "Ihre Zahlung war erfolgreich"

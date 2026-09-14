@@ -63,6 +63,8 @@ class PairingEntity extends Entity
 
     protected int $isOrdering;
 
+    protected ?string $failReason = null;
+
     protected ?int $checkedAgo;
 
     protected ?int $createdAgo;
@@ -253,5 +255,15 @@ class PairingEntity extends Entity
     public function isTimedOut(): bool
     {
         return $this->getCreatedAgo() > ($this->getIsExpress() ? Settings::PAIRING_TIMEOUT_EXPRESS : Settings::PAIRING_TIMEOUT_REGULAR);
+    }
+
+    public function getFailReason(): ?string
+    {
+        return $this->failReason;
+    }
+
+    public function setFailReason(?string $failReason): void
+    {
+        $this->failReason = $failReason;
     }
 }

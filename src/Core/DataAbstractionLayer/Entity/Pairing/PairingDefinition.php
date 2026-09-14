@@ -17,6 +17,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\Required;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\FloatField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\IntField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\JsonField;
+use Shopware\Core\Framework\DataAbstractionLayer\Field\LongTextField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\ManyToOneAssociationField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\StringField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\UpdatedAtField;
@@ -61,6 +62,7 @@ class PairingDefinition extends EntityDefinition
             (new StringField('status', 'status'))->setFlags(new Required()),
             (new StringField('pairing_status', 'pairingStatus'))->setFlags(),
             (new StringField('transaction_status', 'transactionStatus'))->setFlags(),
+            (new LongTextField('fail_reason', 'failReason'))->setFlags(),
             (new StringField('token', 'token'))->setFlags(),
             (new FkField('customer_id', 'customerId', CustomerDefinition::class)),
             new ManyToOneAssociationField('customer', 'customer_id', CustomerDefinition::class, 'id', false),
