@@ -12,8 +12,12 @@ use Doctrine\DBAL\Exception;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Checkout\Cart\AbstractCartPersister;
 use Shopware\Core\Checkout\Cart\Cart;
+use Shopware\Core\Checkout\Cart\CartBehavior;
+use Shopware\Core\Checkout\Cart\CartRuleLoader;
+use Shopware\Core\Checkout\Cart\Event\CheckoutOrderPlacedCriteriaEvent;
 use Shopware\Core\Checkout\Cart\Event\CheckoutOrderPlacedEvent;
-use Shopware\Core\Checkout\Cart\SalesChannel\CartService;
+use Shopware\Core\Checkout\Cart\Order\OrderPersister;
+use Shopware\Core\Checkout\Cart\TaxProvider\TaxProviderProcessor;
 use Shopware\Core\Checkout\Customer\CustomerEntity;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
@@ -25,9 +29,13 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Event\EntityWrittenContainerEvent;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\Feature;
-use Shopware\Core\Framework\Validation\DataBag\RequestDataBag;
 use Shopware\Core\Profiling\Profiler;
+use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Throwable;
 use Twint\Core\DataAbstractionLayer\Entity\Pairing\PairingEntity;
 use Twint\Core\DataAbstractionLayer\Entity\TransactionLog\TwintTransactionLogDefinition;
@@ -45,7 +53,6 @@ use Twint\Sdk\Value\FastCheckoutCheckIn;
 class OnPaidHandler implements StateHandlerInterface
 {
     public function __construct(
-        private CartService $cartService,
         private TwintContext $context,
         private CustomerRegisterService $customerService,
         private readonly PaymentMethodUtil $paymentMethodUtil,
@@ -59,7 +66,12 @@ class OnPaidHandler implements StateHandlerInterface
         private readonly AbstractCartPersister $cartPersister,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LoggerInterface $logger,
-        private readonly PairingRepository $pairingRepository
+        private readonly PairingRepository $pairingRepository,
+        private readonly RequestStack $requestStack,
+        private readonly CartRuleLoader $cartRuleLoader,
+        private readonly OrderPersister $orderPersister,
+        // Nullable + on-invalid="null" in DI: TaxProviderProcessor only exists on Shopware >= 6.5.3.
+        private readonly ?TaxProviderProcessor $taxProviderProcessor = null
     ) {
     }
 
@@ -71,6 +83,8 @@ class OnPaidHandler implements StateHandlerInterface
      */
     public function handle(PairingEntity $entity, FastCheckoutCheckIn $state): void
     {
+        $pushed = false;
+
         try {
             if (empty($entity->getCustomerData())) {
                 return;
@@ -83,6 +97,13 @@ class OnPaidHandler implements StateHandlerInterface
             if ((int) $this->pairingRepository->markAsOrdering($entity->getId()) === 0) {
                 return;
             }
+
+            // Provide an HTTP-like request with a session for the WHOLE background order
+            // placement: order persistence and the CheckoutOrderPlacedEvent listeners from
+            // other plugins may read the session / HTTP_HOST, which do not exist in the
+            // twint:poll CLI context. Pop it again in the finally below.
+            $this->requestStack->push($this->createOrderPlacementRequest());
+            $pushed = true;
 
             $this->logger->info("TWINT placing order for {$entity->getId()} {$entity->getToken()}");
 
@@ -103,7 +124,10 @@ class OnPaidHandler implements StateHandlerInterface
             // Append fields to transaction log
             $this->appendLogFields($order, $res->getLog());
 
-            $order = $this->reloadOrder($order->getId());
+            $order = $this->reloadOrder(
+                $order->getId(),
+                $this->context->getContext($entity->getSalesChannelId())
+            );
 
             $success = $this->refreshTwintTransactionStatusUntilDone($entity, $order, $res);
 
@@ -144,6 +168,10 @@ class OnPaidHandler implements StateHandlerInterface
                 $e->getMessage()
             ));
             throw $e;
+        } finally {
+            if ($pushed) {
+                $this->requestStack->pop();
+            }
         }
     }
 
@@ -276,6 +304,27 @@ class OnPaidHandler implements StateHandlerInterface
 
         $context = $this->context->getContext($entity->getSalesChannelId());
 
+        // Mimic CartOrderRoute: mark the context as an order-placement route so core stock handling
+        // behaves exactly as in a normal checkout (prevents double available-stock updates).
+        $context->addState('checkout-order-route');
+
+        // Express checkout builds/clones the cart outside the storefront request cycle, so its line
+        // items are not enriched (e.g. product tagIds stay null instead of an array) and the context
+        // carries no matched rule ids. Run the cart through the cart pipeline with the final context
+        // so line items get enriched and availability rules are evaluated exactly like a normal
+        // checkout. Otherwise shipping/payment methods gated by an availability rule (line-item tag,
+        // category, weight, dimension, ...) are wrongly reported as unavailable and block the order.
+        // Hard-fail if recalculation fails: proceeding with the un-recalculated cart would place the
+        // order with stale rule ids / un-enriched line items, defeating the purpose. handle() catches
+        // this and marks the pairing failed (manual refund) instead of creating a broken order.
+        $cart = $this->cartRuleLoader->loadByCart($context, $cart, new CartBehavior())
+            ->getCart();
+
+        // External tax providers (e.g. Avalara, TaxJar) are applied by CartOrderRoute at route level
+        // after calculation - not inside loadByCart - so run them here too. No-op when no external tax
+        // provider is configured. Null-safe: the service is absent on Shopware < 6.5.3.
+        $this->taxProviderProcessor?->process($cart, $context);
+
         // The stored cart was built earlier (while the shopper was still a guest) and can carry
         // stale, order-blocking availability errors for the payment or shipping method selected
         // then. Express checkout finalises the order with the TWINT payment method and the
@@ -314,17 +363,74 @@ class OnPaidHandler implements StateHandlerInterface
                     ->remove($key);
             }
         }
-        $orderId = $this->cartService->order($cart, $context, new RequestDataBag());
+
+        // Honour genuine blocking errors. The cart validators above ran with the correct context
+        // rule ids, so any blocking error left here is real - fail instead of creating an invalid
+        // order (manual refund is then required, but no broken order is created).
+        if ($cart->getErrors()->blockOrder()) {
+            throw new Exception(sprintf(
+                'Express checkout cart is blocked and cannot be ordered: %s',
+                implode('; ', array_map(
+                    static fn ($error) => $error->getMessage(),
+                    array_values($cart->getErrors()->getElements())
+                ))
+            ));
+        }
+
+        // Guard against a wrong shipping-method assignment: the delivery must use the shipping
+        // method the shopper selected in the TWINT app.
+        $delivery = $cart->getDeliveries()->first();
+        if ($delivery !== null && $delivery->getShippingMethod()->getId() !== $currentShippingMethodId) {
+            throw new Exception('Express checkout shipping method mismatch on cart delivery');
+        }
+
+        // Persist the order directly, replicating CartOrderRoute's persist step but SKIPPING two of
+        // its actions on purpose:
+        //  - the checkout gateway re-validation: in Shopware 6.6+ the gateway recomputes the context
+        //    rule ids through the cached payment method route; in the express-checkout CLI process
+        //    that cache misses and the recompute resets the rule ids to an incomplete set, wrongly
+        //    marking every shipping method unavailable and blocking the already-paid order;
+        //  - the pre-order payment validation/handshake: express checkout has already captured and
+        //    confirmed payment via TWINT and manages the transaction state itself, so the interactive
+        //    payment flow does not apply here.
+        // The cart has been recalculated, tax-processed and validated above with the correct rule
+        // ids, so persisting it directly is safe.
+        $orderId = $this->orderPersister->persist($cart, $context);
 
         return $this->reloadOrder($orderId);
     }
 
-    private function reloadOrder(string $orderId): OrderEntity
+    private function createOrderPlacementRequest(): Request
+    {
+        $appUrl = (string) ($_SERVER['APP_URL'] ?? (getenv('APP_URL') ?: ''));
+        $host = $appUrl !== '' ? (parse_url($appUrl, PHP_URL_HOST) ?: 'localhost') : 'localhost';
+        $request = new Request();
+        $request->server->set('HTTP_HOST', $host);
+        $request->setSession(new Session(new MockArraySessionStorage()));
+
+        return $request;
+    }
+
+    private function reloadOrder(string $orderId, ?SalesChannelContext $salesChannelContext = null): OrderEntity
     {
         $criteria = new Criteria([$orderId]);
         $criteria->addAssociation('transactions');
         $criteria->addAssociation('currency');
         $criteria->addAssociation('orderCustomer.customer');
+        // Storefront order-placed listeners from other plugins expect a fully-loaded order
+        // (e.g. $order->getLineItems()->filter(...)). TWINT re-dispatches CheckoutOrderPlacedEvent
+        // from the background poll process, so load the associations those listeners rely on to
+        // avoid "Call to a member function filter() on null" and similar.
+        $criteria->addAssociation('lineItems');
+        $criteria->addAssociation('deliveries.shippingMethod');
+        $criteria->addAssociation('billingAddress');
+
+        // For the reload that feeds CheckoutOrderPlacedEvent, let other plugins enrich the criteria
+        // exactly as CartOrderRoute does (via CheckoutOrderPlacedCriteriaEvent), so their listeners
+        // receive the associations they added.
+        if ($salesChannelContext !== null) {
+            $this->eventDispatcher->dispatch(new CheckoutOrderPlacedCriteriaEvent($criteria, $salesChannelContext));
+        }
 
         /** @var OrderEntity $order */
         $order = $this->orderRepository->search($criteria, Context::createDefaultContext())
