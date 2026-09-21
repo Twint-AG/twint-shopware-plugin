@@ -390,7 +390,7 @@ class OnPaidHandler implements StateHandlerInterface
         $criteria->addAssociation('billingAddress');
 
         // Only on the event reload: let plugins enrich the criteria (as CartOrderRoute does).
-        if ($salesChannelContext instanceof \Shopware\Core\System\SalesChannel\SalesChannelContext) {
+        if ($salesChannelContext instanceof SalesChannelContext) {
             $this->eventDispatcher->dispatch(new CheckoutOrderPlacedCriteriaEvent($criteria, $salesChannelContext));
         }
 
