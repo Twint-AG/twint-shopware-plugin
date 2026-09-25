@@ -8,7 +8,7 @@ use Defuse\Crypto\Encoding;
 use Defuse\Crypto\Exception\BadFormatException;
 use Defuse\Crypto\Exception\EnvironmentIsBrokenException;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception;
+use Exception;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Checkout\Cart\AbstractCartPersister;
 use Shopware\Core\Checkout\Cart\Cart;
