@@ -27,6 +27,10 @@ bin/deploy.sh master             # checkout + composer-install the plugin on all
 # iterate — deploy any branch to all instances:
 bin/deploy.sh my-feature-branch
 bin/deploy.sh                    # redeploy whatever branch the host clone is currently on
+
+# another stack (newer Shopware patch, PHP 8.4 / 8.5) — flex instance sw67x, on demand:
+bin/deploy.sh --only sw67x --stack sw=dockware/shopware:6.7.16.0,php=8.5 my-feature-branch
+bin/versions.sh                  # what actually runs where
 ```
 
 Then open `http://sw65-twint-dev`, `http://sw66-twint-dev`,

@@ -6,7 +6,13 @@ bin/up.sh [all|swXX]     # (re)generate the Traefik htpasswd, then start
 bin/down.sh [all|swXX]   # stop — DATA IS PRESERVED (never uses -v)
 bin/logs.sh [all|swXX]   # follow logs
 bin/shell.sh <swXX>      # bash inside an instance
+bin/versions.sh [swXX…]  # PHP / Shopware / TWINT SDK / plugin per instance
 ```
+`all` means the core instances (`sw65 sw66 sw67`). The flex instance `sw67x`
+(profile `extended`) is created by `bin/deploy.sh --only sw67x …` and afterwards
+started with `bin/up.sh sw67x`; stop it after testing with
+`docker compose --profile extended stop sw67x` — the box has 15 GB and no swap.
+Flex instances only start when `DEVBOX_MIN_FREE_MB` (`.env`) of RAM is available.
 `up.sh` always regenerates `devbox/auth/htpasswd` from `BASIC_AUTH_USER` /
 `BASIC_AUTH_PASSWORD` in `.env` before starting the proxy, so changing those
 values and re-running `bin/up.sh` rotates the basic-auth credentials for all

@@ -60,3 +60,13 @@ credentials from `.env` (see [architecture.md](architecture.md)).
    - "traefik.http.routers.swXX.entrypoints=websecure"
    - "traefik.http.routers.swXX.tls.certresolver=le"
    ```
+
+## Flex instance `sw67x`
+On the shared staging domain the core hosts (`sw65-…`, `sw66-…`, `sw67-…`) have
+**explicit** A records; any other `*-twint.dev.nfq-asia.com` name falls through
+to a wildcard that points to a different host pool. `sw67x` therefore needs its
+own public A record (`sw67x-twint.dev.nfq-asia.com → twint-dev`) before
+Traefik can obtain a Let's Encrypt certificate for it. Until the record exists,
+reach it with a local hosts entry (`<twint-dev IP> sw67x-twint.dev.nfq-asia.com`)
+and accept the default certificate; payment flows work (the plugin polls TWINT),
+but TLS and the mobile app return-to-shop cannot be verified that way.

@@ -139,6 +139,50 @@ services:
     networks:
       - web
 
+  # Flex instance (spec: devbox-php-matrix). Off by default (profile "extended");
+  # its stack — image (Shopware version) + PHP — is chosen per run with
+  # `deploy.sh --only sw67x --stack sw=<image>,php=<X>` / `--php <X>`; a stack
+  # change destroys and recreates it. SW67X_IMAGE / SW67X_PHP_VERSION are
+  # exported by the scripts from devbox/state/sw67x.stack — do not set them in .env.
+  # dockware/shopware (unlike dockware/dev) needs NODE_VERSION for the admin /
+  # storefront builds and crashes on a PHP_VERSION the image does not bundle
+  # (deploy.sh checks that before it starts the container).
+  sw67x:
+    profiles: [extended]
+    image: ${SW67X_IMAGE:-dockware/shopware:6.7.16.0}
+    container_name: sw67x
+    restart: unless-stopped
+    mem_limit: ${SW67X_MEM_LIMIT:-4g}
+    environment:
+      - APP_URL=https://sw67x-${DOMAIN_BASE}
+      - XDEBUG_ENABLED=0
+      - MAILER_DSN=smtp://mailpit:1025
+      - PHP_VERSION=${SW67X_PHP_VERSION:-8.5}
+      - NODE_VERSION=${SW67X_NODE_VERSION:-22}
+    volumes:
+      - "sw67x_html:/var/www/html"
+      - "sw67x_db:/var/lib/mysql"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sw67x.rule=Host(`sw67x-${DOMAIN_BASE}`)"
+      - "traefik.http.routers.sw67x.entrypoints=websecure"
+      - "traefik.http.routers.sw67x.tls.certresolver=le"
+      - "traefik.http.services.sw67x.loadbalancer.server.port=80"
+      - "traefik.http.middlewares.devbox-auth.basicauth.usersfile=/etc/traefik/auth/htpasswd"
+      - "traefik.http.routers.sw67x.middlewares=devbox-auth"
+      - "traefik.http.routers.sw67x-api.rule=Host(`sw67x-${DOMAIN_BASE}`) && (PathPrefix(`/api`) || PathPrefix(`/store-api`))"
+      - "traefik.http.routers.sw67x-api.entrypoints=websecure"
+      - "traefik.http.routers.sw67x-api.tls.certresolver=le"
+      - "traefik.http.routers.sw67x-api.service=sw67x"
+      - "traefik.http.routers.sw67x-api.priority=100"
+      - "traefik.http.routers.sw67x-vpn.rule=Host(`sw67x-${DOMAIN_BASE}`) && ClientIP(`${TRUSTED_IP_CIDR:-127.0.0.1/32}`)"
+      - "traefik.http.routers.sw67x-vpn.entrypoints=websecure"
+      - "traefik.http.routers.sw67x-vpn.tls.certresolver=le"
+      - "traefik.http.routers.sw67x-vpn.service=sw67x"
+      - "traefik.http.routers.sw67x-vpn.priority=200"
+    networks:
+      - web
+
   # Static team launcher listing all environments (all platforms). Served by
   # Traefik at home-${DOMAIN_BASE}, behind the same basic auth + TLS.
   dashboard:
@@ -207,6 +251,8 @@ volumes:
   sw66_db:
   sw67_html:
   sw67_db:
+  sw67x_html:
+  sw67x_db:
   letsencrypt:
   mailpit_data:
 
