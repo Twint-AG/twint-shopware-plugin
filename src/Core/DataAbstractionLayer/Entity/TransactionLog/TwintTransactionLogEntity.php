@@ -19,7 +19,17 @@ class TwintTransactionLogEntity extends Entity
 
     protected ?StateMachineStateEntity $orderState = null;
 
+    /**
+     * Association names as declared in TwintTransactionLogDefinition (and used by
+     * the administration): the DAL hydrates these, not $paymentState / $orderState.
+     */
+    protected ?StateMachineStateEntity $paymentStateMachineState = null;
+
+    protected ?StateMachineStateEntity $orderStateMachineState = null;
+
     protected ?string $orderId;
+
+    protected ?string $orderVersionId = null;
 
     protected ?string $paymentStateId;
 
@@ -60,7 +70,7 @@ class TwintTransactionLogEntity extends Entity
 
     public function getPaymentState(): ?StateMachineStateEntity
     {
-        return $this->paymentState;
+        return $this->paymentStateMachineState ?? $this->paymentState;
     }
 
     public function getOrderStateId(): ?string
@@ -70,7 +80,7 @@ class TwintTransactionLogEntity extends Entity
 
     public function getOrderState(): ?StateMachineStateEntity
     {
-        return $this->orderState;
+        return $this->orderStateMachineState ?? $this->orderState;
     }
 
     public function getTransactionId(): ?string
