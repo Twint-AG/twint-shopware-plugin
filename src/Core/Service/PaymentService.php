@@ -90,7 +90,7 @@ class PaymentService
                     $log['orderId'] = $order->getId();
                     $log['orderVersionId'] = $order->getVersionId();
                     $log['paymentStateId'] = $orderTransaction->getStateId();
-                    $log['orderStateId'] = $orderTransaction->getOrder()->getStateId();
+                    $log['orderStateId'] = $order->getStateId();
                     $log['transactionId'] = $orderTransaction->getId();
                 }
 
