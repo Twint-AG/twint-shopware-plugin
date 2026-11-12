@@ -22,6 +22,16 @@ class DropOrderForeignKeyOnLogTablesTest extends TestCase
 
     private const TABLES = ['twint_transaction_log', 'twint_reversal_history'];
 
+    private Context $context;
+
+    /**
+     * @return string
+     */
+    static function getName()
+    {
+        return "DropOrderForeignKeyOnLogTablesTest";
+    }
+
     public function testNoForeignKeyReferencesOrderTable(): void
     {
         foreach (self::TABLES as $table) {
@@ -62,7 +72,7 @@ class DropOrderForeignKeyOnLogTablesTest extends TestCase
 
     public function testOrderWithLogRowsCanBeDeletedAndRowsSurvive(): void
     {
-        $context = Context::createDefaultContext();
+        $this->context = $context = Context::createDefaultContext();
         $customerId = $this->createCustomer('fk-test@example.com');
         $order = $this->createOrder($customerId, $context, []);
         $orderId = $order->getId();
