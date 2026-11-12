@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Start the stack (or one instance). Usage: up.sh [all|sw65|sw66|sw67]
+# Start the stack (or instances). Usage: up.sh [all|sw65|sw66|sw67|sw67x|a,b]
+#   all = proxy + core (sw65 sw66 sw67) + dashboard + mailpit. The flex instance
+#   sw67x (profile "extended") starts only when named, with its current stack.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 load_env
@@ -20,7 +22,16 @@ if [ "$target" = "all" ]; then
   dc up -d
 else
   resolve_targets "$target"
-  dc up -d proxy "${RESOLVED_TARGETS[@]}"
+  for inst in "${RESOLVED_TARGETS[@]}"; do
+    if is_flex "$inst"; then
+      [ -f "$DEVBOX_DIR/state/$inst.stack" ] \
+        || die "$inst has never been created — use: bin/deploy.sh --only $inst [--stack …] <branch>"
+      is_running "$inst" || ram_precheck
+      start_services "$inst"
+    else
+      dc up -d proxy "$inst"
+    fi
+  done
 fi
 
 dc ps
