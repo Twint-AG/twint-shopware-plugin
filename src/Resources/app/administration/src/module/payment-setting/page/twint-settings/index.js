@@ -41,6 +41,14 @@ export default {
         document.addEventListener('twint-add-validators', this.onAddValidator.bind(this));
     },
     methods: {
+        removeTwintListeners() {
+            if (Feature.isActive('6.7.0.0')) {
+                Shopware.Utils.EventBus.off('update-lock', this.updateLock);
+            }
+            else{
+                this.$root.$off('update-lock', this.updateLock);
+            }
+        },
         onAddValidator(event){
             this.validators.push(event.detail);
         },
@@ -175,12 +183,12 @@ export default {
             });
         }
     },
+    // Vue 3 (Shopware 6.6+) calls beforeUnmount; destroyed() only exists on Vue 2
+    // (Shopware 6.5). Without beforeUnmount the listener was never removed on 6.7.
+    beforeUnmount() {
+        this.removeTwintListeners();
+    },
     destroyed() {
-        if (Feature.isActive('6.7.0.0')) {
-            Shopware.Utils.EventBus.off('update-lock', this.updateLock);
-        }
-        else{
-            this.$root.$off('update-lock');
-        }
+        this.removeTwintListeners();
     }
 };
