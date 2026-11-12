@@ -23,7 +23,7 @@ class ReversalHistoryDatabaseWriter implements ReversalHistoryWriterInterface
         float $amount,
         string $currency,
         string $reason,
-        Context $context = null
+        ?Context $context = null
     ): void {
         if (!$context instanceof Context) {
             $context = Context::createDefaultContext();

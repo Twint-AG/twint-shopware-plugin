@@ -21,7 +21,7 @@ interface TransactionLogWriterInterface
         array $soapRequest,
         array $soapResponse,
         string $exception,
-        Context $context = null
+        ?Context $context = null
     ): void;
 
     public function writeObjectLog(
@@ -31,7 +31,7 @@ interface TransactionLogWriterInterface
         ?string $orderStateId,
         string $transactionId,
         array $invocations,
-        Context $context = null
+        ?Context $context = null
     ): void;
 
     public function writeReserveOrderLog(
@@ -41,6 +41,6 @@ interface TransactionLogWriterInterface
         ?string $orderStateId,
         string $transactionId,
         array $invocations,
-        Context $context = null
+        ?Context $context = null
     ): void;
 }

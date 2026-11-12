@@ -16,6 +16,11 @@ class TwintReversalHistoryEntity extends Entity
 
     protected string $orderId;
 
+    /**
+     * Hydrated by the ReferenceVersionField of TwintReversalHistoryDefinition.
+     */
+    protected ?string $orderVersionId = null;
+
     protected string $reversalId;
 
     protected float $amount;
