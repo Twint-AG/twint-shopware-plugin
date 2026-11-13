@@ -20,7 +20,7 @@
         },
         "instruction": {
             "scanQR": "Diesen QR-Code mit der TWINT App  scannen, um den Bestellvorgang abzuschliessen.",
-            "selectAddress": "Folge den Anweisungen in der App, um deine Bestellung zu bestätigen.",
+            "selectAddress": "Folgen Sie den Anweisungen in der App, um Ihre Bestellung zu bestätigen.",
             "inputCode": "Diesen Code in der TWINT App eingeben:",
             "or": "oder"
         },
