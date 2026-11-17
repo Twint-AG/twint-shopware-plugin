@@ -65,4 +65,6 @@ class Settings
     public const PAIRING_TIMEOUT_REGULAR = 60 * 3; //3 mins
 
     public const PAIRING_TIMEOUT_EXPRESS = 60 * 10; //10 mins
+
+    public const PAIRING_MONITOR_WINDOW = 48 * 3600; //48 hours in seconds, background monitor ignores older pairings
 }
