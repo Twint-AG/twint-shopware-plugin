@@ -139,6 +139,9 @@
     { name: "sw67", platform: "shopware", env: "dev", note: "basic auth",
       stack: [{ k: "Shopware", v: "6.7.2.2" }],
       url: "https://sw67-twint.dev.nfq-asia.com", admin: "https://sw67-twint.dev.nfq-asia.com/admin" },
+    { name: "sw67x", platform: "shopware", env: "dev", label: "flex · on-demand", note: "basic auth · off by default",
+      stack: [{ k: "Shopware", v: "6.7.x" }, { k: "PHP", v: "per --stack" }],
+      url: "https://sw67x-twint.dev.nfq-asia.com", admin: "https://sw67x-twint.dev.nfq-asia.com/admin" },
 
     { name: "wc1", platform: "woocommerce", env: "dev", label: "oldest", note: "basic auth",
       stack: [{ k: "WP", v: "5.9" }, { k: "PHP", v: "8.1" }, { k: "Woo", v: "6.0" }],
@@ -149,6 +152,9 @@
     { name: "wc3", platform: "woocommerce", env: "dev", label: "latest", note: "basic auth",
       stack: [{ k: "WP", v: "latest" }, { k: "PHP", v: "8.4" }, { k: "Woo", v: "latest" }],
       url: "https://wc3-twint.dev.nfq-asia.com", admin: "https://wc3-twint.dev.nfq-asia.com/wp-admin" },
+    { name: "wc4", platform: "woocommerce", env: "dev", label: "flex · on-demand", note: "basic auth · off by default",
+      stack: [{ k: "WP", v: "per --stack" }, { k: "PHP", v: "per --stack" }, { k: "Woo", v: "per --stack" }],
+      url: "https://wc4-twint.dev.nfq-asia.com", admin: "https://wc4-twint.dev.nfq-asia.com/wp-admin" },
 
     { name: "m246", platform: "magento", env: "dev", note: "basic auth", stack: [{ k: "Magento", v: "2.4.6" }, { k: "PHP", v: "8.2" }],
       url: "https://m246-twint.dev.nfq-asia.com", admin: "https://m246-twint.dev.nfq-asia.com/admin" },

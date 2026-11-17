@@ -31,7 +31,7 @@ class ApiService
         string $method,
         array $args,
         bool $save = true,
-        callable $buildLogCallback = null
+        ?callable $buildLogCallback = null
     ): ApiResponse {
         try {
             $returnValue = $client->{$method}(...$args);
@@ -55,7 +55,7 @@ class ApiService
         string $method,
         array $invocation,
         bool $save = true,
-        callable $callback = null
+        ?callable $callback = null
     ): array {
         $log = [];
 

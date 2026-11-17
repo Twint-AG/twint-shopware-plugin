@@ -1,13 +1,57 @@
 # Deploying the plugin
 
 ```bash
-bin/deploy.sh              # deploy the branch the host clone is currently on
+bin/deploy.sh              # core instances, branch the host clone is currently on
 bin/deploy.sh <branch>     # checkout <branch> on the host clone, then deploy it
+bin/deploy.sh --parallel <branch>                 # core instances, all at once
+bin/deploy.sh --only sw67,sw67x <branch>          # selected instances (flex auto-started)
+bin/deploy.sh --all <branch>                      # core + flex (flex keeps its current stack)
+bin/deploy.sh --only sw67x --stack sw=dockware/shopware:6.7.16.0,php=8.5 <branch>
+bin/deploy.sh --only sw67x --php 8.4 <branch>     # change PHP only
 ```
 
-The plugin is always installed on **all three instances**, at the same
-branch — there's no per-instance target. The point is to validate one plugin
-version across 6.5/6.6/6.7 at once.
+By default the plugin is installed on the **three core instances** (`sw65`,
+`sw66`, `sw67`) at the same branch — one plugin version validated across
+6.5/6.6/6.7 at once. Their stack (Shopware version, PHP) is fixed and is never
+changed by a deploy flag.
+
+## Flags
+
+| Flag | Behaviour |
+|------|-----------|
+| (none) | Core instances only (unchanged). A running flex instance is reported, not deployed. |
+| `--only a,b` | Only the listed instances. A flex instance is started (or recreated) first; a stopped or unprovisioned core instance is an error, the others are still deployed and the run exits 1. |
+| `--all` | Core + flex; flex keeps its current stack. Not combinable with `--only` or `--parallel`. |
+| `--stack sw=<image>,php=<X>` | Flex only (`--only sw67x`). Different from the current stack → confirmation → destroy + recreate → provision → deploy. |
+| `--php <X>` | Shorthand for `--stack php=<X>` (image from the current stack). |
+| `--yes` / `-y` | Answer the prompts with yes. Required when there is no TTY. |
+| `--parallel` / `-p` | All targets at once, one log per instance, one sequential retry. |
+
+Flags can appear in any position. A branch that was created before this
+tooling was merged carries the old `deploy.sh`: the flags are then ignored
+(a WARNING is printed) and only the core instances are deployed — merge
+`master` into the branch first.
+
+## Flex instance `sw67x`
+
+One on-demand instance (compose profile `extended`, off by default) for stacks
+the core instances do not cover — newer Shopware patch releases, PHP 8.4 / 8.5.
+
+- **Stack** = `sw` (a `dockware/shopware:<version>` image from the allowlist
+  `SW_FLEX_IMAGES` in `bin/_lib.sh`) + `php` (a PHP minor bundled in that
+  image — read from the image itself; an unavailable version is refused with
+  the nearest one suggested). Default: `SW67X_STACK` in `.env`.
+- **Changing the stack recreates the instance from scratch** (container +
+  `devbox_sw67x_html` + `devbox_sw67x_db`); data on sw67x is not preserved.
+  The current stack is recorded in `devbox/state/sw67x.stack`.
+- TWINT test credentials are **not** applied automatically on Shopware yet:
+  enter them in the admin after a recreate.
+- sw67x needs its own public DNS record (`sw67x-<DOMAIN_BASE>`); see
+  [dns-tls.md](dns-tls.md).
+- When done: `docker compose --profile extended stop sw67x` (frees ~1 GB).
+
+`bin/versions.sh` prints PHP, Shopware, TWINT SDK and plugin version per
+instance; `deploy.sh` prints it for the deployed targets at the end.
 
 Branches only — a tag or commit hash left the host clone in detached HEAD, and
 `deploy.sh` refuses to run from detached HEAD (there'd be no branch name to

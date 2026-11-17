@@ -40,8 +40,17 @@ Shopware.Component.register('sw-order-detail-twint', {
     },
 
     methods: {
+        removeTwintListeners() {
+            if (this.isShopwareGte67) {
+                Shopware.Utils.EventBus.off('refund-finish', this.getTransactionLogList);
+            }
+            else{
+                this.$root.$off('refund-finish', this.getTransactionLogList);
+            }
+        },
         createdComponent() {
             this.isLoading = true;
+            this.removeTwintListeners();
             if (this.isShopwareGte67) {
                 Shopware.Utils.EventBus.on('refund-finish', this.getTransactionLogList);
             }
@@ -136,13 +145,13 @@ Shopware.Component.register('sw-order-detail-twint', {
             return null;
         }
     },
+    // Vue 3 (Shopware 6.6+) calls beforeUnmount; destroyed() only exists on Vue 2
+    // (Shopware 6.5). Without beforeUnmount the listener was never removed on 6.7.
+    beforeUnmount() {
+        this.removeTwintListeners();
+    },
     destroyed() {
-        if (this.isShopwareGte67) {
-            Shopware.Utils.EventBus.off('refund-finish', this.getTransactionLogList);
-        }
-        else{
-            this.$root.$off('refund-finish');
-        }
+        this.removeTwintListeners();
     },
     computed: {
         orderId() {

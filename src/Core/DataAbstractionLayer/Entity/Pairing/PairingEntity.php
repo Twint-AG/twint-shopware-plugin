@@ -178,7 +178,7 @@ class PairingEntity extends Entity
         return $this->customerData;
     }
 
-    public function setCustomerData(object $value = null): void
+    public function setCustomerData(?object $value = null): void
     {
         $this->customerData = $value;
     }
@@ -188,7 +188,7 @@ class PairingEntity extends Entity
         $this->status = $status;
     }
 
-    public function setOrder(OrderEntity $order = null): void
+    public function setOrder(?OrderEntity $order = null): void
     {
         $this->order = $order;
     }

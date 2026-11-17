@@ -16,10 +16,12 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\EntitySearchResult;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsAnyFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\RangeFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Sorting\FieldSorting;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Twint\Core\DataAbstractionLayer\Entity\Pairing\PairingDefinition;
 use Twint\Core\DataAbstractionLayer\Entity\Pairing\PairingEntity;
+use Twint\Core\Setting\Settings;
 use Twint\ExpressCheckout\Exception\PairingException;
 use Twint\Sdk\Value\OrderStatus;
 use Twint\Sdk\Value\PairingStatus;
@@ -94,6 +96,9 @@ class PairingRepository
         $criteria->addFilter(
             new EqualsAnyFilter('status', [PairingStatus::PAIRING_IN_PROGRESS, OrderStatus::IN_PROGRESS])
         );
+        $criteria->addFilter(new RangeFilter('createdAgo', [
+            RangeFilter::LT => Settings::PAIRING_MONITOR_WINDOW,
+        ]));
         $criteria->addSorting(new FieldSorting('createdAt', FieldSorting::ASCENDING));
         $criteria->addAssociation('shippingMethod');
         $criteria->addAssociation('customer.addresses');

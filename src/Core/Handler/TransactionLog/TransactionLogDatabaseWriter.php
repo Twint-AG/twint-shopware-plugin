@@ -36,7 +36,7 @@ class TransactionLogDatabaseWriter implements TransactionLogWriterInterface
         array $soapRequest,
         array $soapResponse,
         string $exception,
-        Context $context = null
+        ?Context $context = null
     ): void {
         if (!$context instanceof Context) {
             $context = Context::createDefaultContext();
@@ -70,7 +70,7 @@ class TransactionLogDatabaseWriter implements TransactionLogWriterInterface
         ?string $orderStateId,
         string $transactionId,
         array $invocations,
-        Context $context = null
+        ?Context $context = null
     ): void {
         if (!$context instanceof Context) {
             $context = Context::createDefaultContext();
@@ -124,7 +124,7 @@ class TransactionLogDatabaseWriter implements TransactionLogWriterInterface
         ?string $orderStateId,
         string $transactionId,
         array $invocations,
-        Context $context = null
+        ?Context $context = null
     ): void {
         if (!$context instanceof Context) {
             $context = Context::createDefaultContext();
@@ -169,7 +169,7 @@ class TransactionLogDatabaseWriter implements TransactionLogWriterInterface
         }
     }
 
-    public function checkDuplicatedTransactionLogInLastMinutes(array $record, Context $context = null): bool
+    public function checkDuplicatedTransactionLogInLastMinutes(array $record, ?Context $context = null): bool
     {
         if (!$context instanceof Context) {
             $context = Context::createDefaultContext();
