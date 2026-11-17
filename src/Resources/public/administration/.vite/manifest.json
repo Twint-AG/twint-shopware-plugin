@@ -1,6 +1,6 @@
 {
   "main.js": {
-    "file": "assets/twint-payment-Bm3VmuCT.js",
+    "file": "assets/twint-payment-5oaGtksx.js",
     "name": "twint-payment",
     "src": "main.js",
     "isEntry": true,
@@ -29,7 +29,7 @@
     "isDynamicEntry": true
   },
   "module/payment-setting/page/twint-settings/index.js": {
-    "file": "assets/index-CvO_SIq9.js",
+    "file": "assets/index-BMr1wZoP.js",
     "name": "index",
     "src": "module/payment-setting/page/twint-settings/index.js",
     "isDynamicEntry": true,
