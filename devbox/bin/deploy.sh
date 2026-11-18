@@ -90,7 +90,7 @@ norm_remote() {
   printf '%s' "$r"
 }
 GIT_NP="$(norm_remote "$GIT_REMOTE")"
-GITLAB_HOST="${GIT_NP%%/*}"            # e.g. git.nfq.asia
+GITLAB_HOST="${GIT_NP%%/*}"            # e.g. gitlab.com
 VCS_URL="https://${GIT_NP}"
 SDK_NP="$(norm_remote "$SDK_REMOTE")"
 SDK_HOST="${SDK_NP%%/*}"

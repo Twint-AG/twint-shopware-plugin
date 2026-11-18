@@ -1,12 +1,12 @@
 name: twint-sw-local
 
 # Shared env for all three Shopware versions. COMPOSER_AUTH is only meaningful on
-# dev branches that pin the private SDK (git.nfq.asia); empty creds = harmless.
+# dev branches that pin the private SDK (gitlab.com); empty creds = harmless.
 x-sw-env: &sw-env
   XDEBUG_ENABLED: 0
   APP_URL: https://shopware.twint.local
   TRUSTED_PROXIES: "0.0.0.0/0"
-  COMPOSER_AUTH: '{"http-basic":{"git.nfq.asia":{"username":"${GITLAB_USERNAME:-}","password":"${GITLAB_TOKEN:-}"}}}'
+  COMPOSER_AUTH: '{"http-basic":{"gitlab.com":{"username":"${GITLAB_USERNAME:-}","password":"${GITLAB_TOKEN:-}"}}}'
 
 # Explicit resolvers so containers never inherit a stale/VPN nameserver from the
 # host (a broken resolv.conf breaks Shopware's composer-require plugin install).
