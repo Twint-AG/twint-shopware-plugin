@@ -35,7 +35,7 @@ set -euo pipefail
 $COPY_SRC
 spc -U
 spc --php-version "\$PHP_VERSION" --extensions "$EXT"
-[ -n "\${GITLAB_TOKEN:-}" ] && composer config --global gitlab-token.git.nfq.asia "\$GITLAB_TOKEN"
+[ -n "\${GITLAB_TOKEN:-}" ] && composer config --global gitlab-token.gitlab.com "\$GITLAB_TOKEN"
 [ "\$PHP_VERSION" = "8.1" ] && composer config --global audit.block-insecure false
 rm -f composer.lock
 composer install --no-progress --optimize-autoloader

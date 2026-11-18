@@ -35,7 +35,7 @@ test:
       echo "dir=$dir" >> $CI_PROJECT_DIR/.gitlab-ci-cache
 
     # Add gitlab token to composer
-    - composer config --global gitlab-token.git.nfq.asia $GITLAB_ACCESS_TOKEN
+    - composer config --global http-basic.gitlab.com "$COMPOSER_GITLAB_USER" "$COMPOSER_GITLAB_TOKEN"
     - if [ "$PHP_VERSION" = "8.1" ]; then composer config --global audit.block-insecure false; fi
 
     - rm -f composer.lock
