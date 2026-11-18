@@ -153,9 +153,9 @@ deploy_to() {
   # resolves via git over HTTPS (read_repository), no API scope needed. --auth
   # writes to the project auth.json (in the html volume); the token is passed as
   # an argument, never echoed by this script.
-  dc --profile extended exec -T "$inst" composer config repositories.twint vcs "$VCS_URL"
+  dc --profile extended exec -T "$inst" composer config repositories.twint git "$VCS_URL"
   dc --profile extended exec -T "$inst" composer config --auth "http-basic.${GITLAB_HOST}" "$GITLAB_USERNAME" "$GITLAB_TOKEN"
-  dc --profile extended exec -T "$inst" composer config repositories.sdk vcs "$SDK_URL"
+  dc --profile extended exec -T "$inst" composer config repositories.sdk git "$SDK_URL"
   dc --profile extended exec -T "$inst" composer config --auth "http-basic.${SDK_HOST}" "$GITLAB_USERNAME" "$GITLAB_TOKEN"
 
   echo "==> [$inst] installing ${PLUGIN_PACKAGE}:${CONSTRAINT} (dist, clean extract)"
