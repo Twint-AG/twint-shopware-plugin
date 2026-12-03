@@ -11,10 +11,13 @@ use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Twint\Core\DataAbstractionLayer\Entity\Pairing\PairingEntity;
 use Twint\Core\Repository\PairingRepository;
+use Twint\Core\Service\PairingAccessGuard;
 use Twint\Core\Service\PairingService;
 use Twint\Core\Service\PaymentService;
 use Twint\Core\Util\CryptoHandler;
+use Twint\ExpressCheckout\Exception\PairingException;
 use Twint\ExpressCheckout\Service\ExpressCheckoutAvailability;
 use Twint\ExpressCheckout\Service\ExpressCheckoutServiceInterface;
 use Twint\ExpressCheckout\Service\ExpressPaymentService;
@@ -25,36 +28,162 @@ use Twint\Storefront\Controller\CheckoutController;
  */
 class CheckoutControllerTest extends TestCase
 {
+    private const PAIRING_ID = 'f5d8eb33-6759-4800-8174-e2b86f0f1526';
+
     private const NOT_FOUND_BODY = '{"completed":true,"orderId":null,"status":"NOT_FOUND"}';
+
+    private PairingAccessGuard $guard;
+
+    private PairingRepository $repository;
+
+    private ExpressCheckoutAvailability $availability;
+
+    private ExpressCheckoutServiceInterface $checkoutService;
+
+    private ExpressPaymentService $expressPaymentService;
+
+    private PairingService $pairingService;
+
+    private SalesChannelContext $context;
+
+    /**
+     * Controller under test; startProcess() is recorded instead of starting a real process.
+     */
+    private CheckoutController $controller;
+
+    protected function setUp(): void
+    {
+        $this->guard = $this->createMock(PairingAccessGuard::class);
+        $this->repository = $this->createMock(PairingRepository::class);
+        $this->availability = $this->createMock(ExpressCheckoutAvailability::class);
+        $this->checkoutService = $this->createMock(ExpressCheckoutServiceInterface::class);
+        $this->expressPaymentService = $this->createMock(ExpressPaymentService::class);
+        $this->pairingService = $this->createMock(PairingService::class);
+        $this->context = $this->createMock(SalesChannelContext::class);
+
+        $this->controller = new class('/project', $this->checkoutService, $this->createMock(CryptoHandler::class), $this->repository, $this->createMock(PaymentService::class), $this->createMock(CartService::class), $this->createMock(LoggerInterface::class), $this->expressPaymentService, $this->pairingService, $this->availability, $this->guard) extends CheckoutController {
+            /**
+             * @var string[]
+             */
+            public array $started = [];
+
+            protected function startProcess(string $paring, bool $disableInput = true)
+            {
+                $this->started[] = $paring;
+            }
+        };
+        $this->controller->setContainer(new Container());
+    }
+
+    public function testMonitorAnswersNotFoundForAPairingTheCallerMayNotSee(): void
+    {
+        $this->guard->method('resolve')->willThrowException(new PairingException('Pairing not found'));
+        $this->repository->expects(static::never())->method('claimMonitoring');
+
+        $response = $this->controller->monitor($this->request(), $this->context);
+
+        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+        static::assertSame([], $this->controller->started);
+    }
+
+    public function testMonitorStartsOneProcessWhenTheClaimIsWon(): void
+    {
+        $this->guard->method('resolve')->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
+        $this->repository->expects(static::once())->method('claimMonitoring')->with(self::PAIRING_ID, 30)->willReturn(1);
+
+        $response = $this->controller->monitor($this->request(), $this->context);
+
+        static::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        static::assertSame('{"completed":false}', $response->getContent());
+        static::assertSame([self::PAIRING_ID], $this->controller->started);
+    }
+
+    public function testMonitorStartsNoProcessWhenTheClaimIsLost(): void
+    {
+        $this->guard->method('resolve')->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
+        $this->repository->method('claimMonitoring')->willReturn(0);
+
+        $this->controller->monitor($this->request(), $this->context);
+
+        static::assertSame([], $this->controller->started);
+    }
+
+    public function testCancelAnswersNotFoundAndCancelsNothingForAForeignPairing(): void
+    {
+        $this->guard->method('resolve')->willThrowException(new PairingException('Pairing not found'));
+        $this->expressPaymentService->expects(static::never())->method('cancelFastCheckoutCheckIn');
+        $this->pairingService->expects(static::never())->method('cancel');
+
+        $response = $this->controller->cancel($this->request(), $this->context);
+
+        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+    }
+
+    public function testCancelMakesNoTwintCallForAFinishedPairing(): void
+    {
+        $this->guard->method('resolve')->willReturn($this->pairing(true, PairingEntity::STATUS_DONE));
+        $this->expressPaymentService->expects(static::never())->method('cancelFastCheckoutCheckIn');
+        $this->pairingService->expects(static::never())->method('cancel');
+
+        $response = $this->controller->cancel($this->request(), $this->context);
+
+        static::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        static::assertSame('{"success":false}', $response->getContent());
+    }
+
+    public function testCancelCancelsTheCallersOpenExpressPairing(): void
+    {
+        $pairing = $this->pairing(true, 'PAIRING_IN_PROGRESS');
+        $this->guard->method('resolve')->willReturn($pairing);
+        $this->expressPaymentService->expects(static::once())->method('cancelFastCheckoutCheckIn')->with($pairing);
+
+        $response = $this->controller->cancel($this->request(), $this->context);
+
+        static::assertSame('{"success":true}', $response->getContent());
+    }
+
+    public function testExpressAnswersNotFoundForAForeignPairing(): void
+    {
+        $this->guard->method('resolve')->willThrowException(new PairingException('Pairing not found'));
+        $this->repository->expects(static::never())->method('fetchCart');
+        $this->repository->expects(static::never())->method('fetchOrder');
+
+        $response = $this->controller->express($this->request(), $this->context);
+
+        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+    }
 
     public function testExpressCheckoutAnswersNotFoundWhileExpressIsNotAvailable(): void
     {
-        $availability = $this->createMock(ExpressCheckoutAvailability::class);
-        $availability->method('isAvailable')
-            ->willReturn(false);
-        $checkoutService = $this->createMock(ExpressCheckoutServiceInterface::class);
-        $checkoutService->expects(self::never())->method('pairing');
-        $cartService = $this->createMock(CartService::class);
-        // Refused before the cart is read or cloned.
-        $cartService->expects(self::never())->method('getCart');
+        $this->availability->method('isAvailable')->willReturn(false);
+        $this->checkoutService->expects(static::never())->method('pairing');
 
-        $controller = new CheckoutController(
-            '/project',
-            $checkoutService,
-            $this->createMock(CryptoHandler::class),
-            $this->createMock(PairingRepository::class),
-            $this->createMock(PaymentService::class),
-            $cartService,
-            $this->createMock(LoggerInterface::class),
-            $this->createMock(ExpressPaymentService::class),
-            $this->createMock(PairingService::class),
-            $availability
-        );
-        $controller->setContainer(new Container());
+        $response = $this->controller->expressCheckout(new Request(), $this->context);
 
-        $response = $controller->expressCheckout(new Request(), $this->createMock(SalesChannelContext::class));
+        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+    }
 
-        self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
-        self::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+    private function request(): Request
+    {
+        return new Request([], [], [
+            'paringHash' => 'token',
+        ]);
+    }
+
+    private function pairing(bool $express, string $status): PairingEntity
+    {
+        $pairing = new PairingEntity();
+        $pairing->assign([
+            'id' => self::PAIRING_ID,
+            'isExpress' => $express,
+            'status' => $status,
+            'isOrdering' => 0,
+        ]);
+
+        return $pairing;
     }
 }

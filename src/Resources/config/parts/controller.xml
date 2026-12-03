@@ -26,6 +26,7 @@
             <argument type="service" id="Twint\ExpressCheckout\Service\ExpressPaymentService"/>
             <argument type="service" id="Twint\Core\Service\PairingService"/>
             <argument type="service" id="Twint\ExpressCheckout\Service\ExpressCheckoutAvailability"/>
+            <argument type="service" id="Twint\Core\Service\PairingAccessGuard"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
             </call>
