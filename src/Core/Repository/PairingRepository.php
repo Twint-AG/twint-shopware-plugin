@@ -149,6 +149,26 @@ class PairingRepository
     }
 
     /**
+     * Atomic claim: only the first of several concurrent monitoring requests moves checked_at
+     * into the monitoring window and gets a non-zero affected-row count; it alone starts the
+     * poll process. Same statement shape as updateCheckedAt(), which the version trigger of
+     * twint_pairing leaves alone (the version column is not touched).
+     *
+     * @throws Exception
+     */
+    public function claimMonitoring(string $pairingId, int $windowSeconds): int|string
+    {
+        return $this->db->executeStatement('
+            UPDATE ' . PairingDefinition::ENTITY_NAME . '
+            SET checked_at = NOW()
+            WHERE id = :id
+              AND (checked_at IS NULL OR (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(checked_at)) >= :window)', [
+            'id' => $pairingId,
+            'window' => $windowSeconds,
+        ]);
+    }
+
+    /**
      * @throws Exception
      */
     public function updateCreatedAt(string $pairingId): int|string
