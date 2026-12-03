@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Twint\Core\Service;
 
+use Shopware\Core\Checkout\Customer\CustomerEntity;
 use Shopware\Core\Checkout\Order\OrderEntity;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
@@ -82,7 +83,7 @@ class PairingAccessGuard
         // A Regular pairing stores neither a context token nor a customer; its order does.
         $customer = $context->getCustomer();
         $orderId = $pairing->getOrderId();
-        if ($customer === null || $orderId === null) {
+        if (!$customer instanceof CustomerEntity || $orderId === null) {
             return false;
         }
 

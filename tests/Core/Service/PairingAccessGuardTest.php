@@ -35,7 +35,7 @@ class PairingAccessGuardTest extends TestCase
 
     public function testExpressPairingIsOwnedByTheContextThatCreatedIt(): void
     {
-        static::assertTrue($this->guard()->isOwnedByContext(
+        self::assertTrue($this->guard()->isOwnedByContext(
             $this->expressPairing('ctx-token:cloned-cart'),
             $this->context('ctx-token')
         ));
@@ -43,7 +43,7 @@ class PairingAccessGuardTest extends TestCase
 
     public function testExpressPairingOfAnotherContextIsNotOwned(): void
     {
-        static::assertFalse($this->guard()->isOwnedByContext(
+        self::assertFalse($this->guard()->isOwnedByContext(
             $this->expressPairing('ctx-token:cloned-cart'),
             $this->context('other-token')
         ));
@@ -51,7 +51,7 @@ class PairingAccessGuardTest extends TestCase
 
     public function testRegularPairingIsOwnedByTheCustomerOfItsOrder(): void
     {
-        static::assertTrue($this->guard(self::CUSTOMER)->isOwnedByContext(
+        self::assertTrue($this->guard(self::CUSTOMER)->isOwnedByContext(
             $this->regularPairing(),
             $this->context('any-token', self::CUSTOMER)
         ));
@@ -59,7 +59,7 @@ class PairingAccessGuardTest extends TestCase
 
     public function testRegularPairingOfAnotherCustomerIsNotOwned(): void
     {
-        static::assertFalse($this->guard(self::CUSTOMER)->isOwnedByContext(
+        self::assertFalse($this->guard(self::CUSTOMER)->isOwnedByContext(
             $this->regularPairing(),
             $this->context('any-token', '019fffffffff7fffbfffffffffffffff')
         ));
@@ -67,7 +67,7 @@ class PairingAccessGuardTest extends TestCase
 
     public function testRegularPairingIsNotOwnedWithoutACustomerInTheContext(): void
     {
-        static::assertFalse($this->guard(self::CUSTOMER)->isOwnedByContext(
+        self::assertFalse($this->guard(self::CUSTOMER)->isOwnedByContext(
             $this->regularPairing(),
             $this->context('any-token')
         ));
@@ -83,12 +83,12 @@ class PairingAccessGuardTest extends TestCase
         ]);
 
         // cart_token is nullable in the table; the guard must refuse, not throw.
-        static::assertFalse($this->guard()->isOwnedByContext($pairing, $this->context('ctx-token')));
+        self::assertFalse($this->guard()->isOwnedByContext($pairing, $this->context('ctx-token')));
     }
 
     public function testPairingOfAnotherSalesChannelIsNotOwned(): void
     {
-        static::assertFalse($this->guard()->isOwnedByContext(
+        self::assertFalse($this->guard()->isOwnedByContext(
             $this->expressPairing('ctx-token:cloned-cart'),
             $this->context('ctx-token', null, '019aaaaaaaaa7aaabaaaaaaaaaaaaaaa')
         ));
@@ -98,7 +98,7 @@ class PairingAccessGuardTest extends TestCase
     {
         $pairing = $this->expressPairing('ctx-token:cloned-cart');
 
-        static::assertSame($pairing, $this->guard(null, $pairing)->resolve('token', $this->context('ctx-token')));
+        self::assertSame($pairing, $this->guard(null, $pairing)->resolve('token', $this->context('ctx-token')));
     }
 
     public function testResolveAcceptsTheHyphenatedTwintId(): void
@@ -106,15 +106,19 @@ class PairingAccessGuardTest extends TestCase
         // Guards against validating with Shopware's hyphen-less Uuid::isValid().
         $pairing = $this->expressPairing('ctx-token:cloned-cart');
 
-        static::assertSame(self::PAIRING_ID, $this->guard(null, $pairing)->resolve('token', $this->context('ctx-token'))->getId());
+        self::assertSame(
+            self::PAIRING_ID,
+            $this->guard(null, $pairing)->resolve('token', $this->context('ctx-token'))->getId()
+        );
     }
 
     public function testResolveRejectsAHashThatDoesNotVerify(): void
     {
         $crypto = $this->createMock(CryptoHandler::class);
-        $crypto->method('unHash')->willThrowException(new InvalidArgumentException('Signature verification failed.'));
+        $crypto->method('unHash')
+            ->willThrowException(new InvalidArgumentException('Signature verification failed.'));
         $repository = $this->createMock(PairingRepository::class);
-        $repository->expects(static::never())->method('load');
+        $repository->expects(self::never())->method('load');
 
         $this->expectException(PairingException::class);
         (new PairingAccessGuard($crypto, $repository, $this->createMock(EntityRepository::class)))
@@ -124,9 +128,10 @@ class PairingAccessGuardTest extends TestCase
     public function testResolveRejectsAValueThatIsNotAPairingId(): void
     {
         $crypto = $this->createMock(CryptoHandler::class);
-        $crypto->method('unHash')->willReturn('--env=dev');
+        $crypto->method('unHash')
+            ->willReturn('--env=dev');
         $repository = $this->createMock(PairingRepository::class);
-        $repository->expects(static::never())->method('load');
+        $repository->expects(self::never())->method('load');
 
         $this->expectException(PairingException::class);
         (new PairingAccessGuard($crypto, $repository, $this->createMock(EntityRepository::class)))
@@ -136,17 +141,20 @@ class PairingAccessGuardTest extends TestCase
     public function testResolveRejectsAForeignPairingLikeAnUnknownOne(): void
     {
         $this->expectException(PairingException::class);
-        $this->guard(null, $this->expressPairing('ctx-token:cloned-cart'))->resolve('token', $this->context('other-token'));
+        $this->guard(null, $this->expressPairing('ctx-token:cloned-cart'))
+            ->resolve('token', $this->context('other-token'));
     }
 
     private function guard(?string $orderCustomerId = null, ?PairingEntity $loaded = null): PairingAccessGuard
     {
         $crypto = $this->createMock(CryptoHandler::class);
-        $crypto->method('unHash')->willReturn(self::PAIRING_ID);
+        $crypto->method('unHash')
+            ->willReturn(self::PAIRING_ID);
 
         $repository = $this->createMock(PairingRepository::class);
         if ($loaded instanceof PairingEntity) {
-            $repository->method('load')->with(self::PAIRING_ID)->willReturn($loaded);
+            $repository->method('load')
+                ->with(self::PAIRING_ID)->willReturn($loaded);
         }
 
         $order = new OrderEntity();
@@ -158,9 +166,11 @@ class PairingAccessGuardTest extends TestCase
             $order->setOrderCustomer($orderCustomer);
         }
         $result = $this->createMock(EntitySearchResult::class);
-        $result->method('first')->willReturn($order);
+        $result->method('first')
+            ->willReturn($order);
         $orders = $this->createMock(EntityRepository::class);
-        $orders->method('search')->willReturn($result);
+        $orders->method('search')
+            ->willReturn($result);
 
         return new PairingAccessGuard($crypto, $repository, $orders);
     }
@@ -191,8 +201,11 @@ class PairingAccessGuardTest extends TestCase
         return $pairing;
     }
 
-    private function context(string $token, ?string $customerId = null, string $channelId = self::CHANNEL): SalesChannelContext
-    {
+    private function context(
+        string $token,
+        ?string $customerId = null,
+        string $channelId = self::CHANNEL
+    ): SalesChannelContext {
         $channel = new SalesChannelEntity();
         $channel->setId($channelId);
 
@@ -203,10 +216,14 @@ class PairingAccessGuardTest extends TestCase
         }
 
         $context = $this->createMock(SalesChannelContext::class);
-        $context->method('getToken')->willReturn($token);
-        $context->method('getSalesChannel')->willReturn($channel);
-        $context->method('getCustomer')->willReturn($customer);
-        $context->method('getContext')->willReturn(Context::createDefaultContext());
+        $context->method('getToken')
+            ->willReturn($token);
+        $context->method('getSalesChannel')
+            ->willReturn($channel);
+        $context->method('getCustomer')
+            ->willReturn($customer);
+        $context->method('getContext')
+            ->willReturn(Context::createDefaultContext());
 
         return $context;
     }

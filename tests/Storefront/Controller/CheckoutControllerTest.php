@@ -61,7 +61,15 @@ class CheckoutControllerTest extends TestCase
         $this->pairingService = $this->createMock(PairingService::class);
         $this->context = $this->createMock(SalesChannelContext::class);
 
-        $this->controller = new class('/project', $this->checkoutService, $this->createMock(CryptoHandler::class), $this->repository, $this->createMock(PaymentService::class), $this->createMock(CartService::class), $this->createMock(LoggerInterface::class), $this->expressPaymentService, $this->pairingService, $this->availability, $this->guard) extends CheckoutController {
+        $this->controller = new class('/project', $this->checkoutService, $this->createMock(
+            CryptoHandler::class
+        ), $this->repository, $this->createMock(
+            PaymentService::class
+        ), $this->createMock(
+            CartService::class
+        ), $this->createMock(
+            LoggerInterface::class
+        ), $this->expressPaymentService, $this->pairingService, $this->availability, $this->guard) extends CheckoutController {
             /**
              * @var string[]
              */
@@ -77,94 +85,105 @@ class CheckoutControllerTest extends TestCase
 
     public function testMonitorAnswersNotFoundForAPairingTheCallerMayNotSee(): void
     {
-        $this->guard->method('resolve')->willThrowException(new PairingException('Pairing not found'));
-        $this->repository->expects(static::never())->method('claimMonitoring');
+        $this->guard->method('resolve')
+            ->willThrowException(new PairingException('Pairing not found'));
+        $this->repository->expects(self::never())->method('claimMonitoring');
 
         $response = $this->controller->monitor($this->request(), $this->context);
 
-        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
-        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
-        static::assertSame([], $this->controller->started);
+        self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        self::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+        self::assertSame([], $this->controller->started);
     }
 
     public function testMonitorStartsOneProcessWhenTheClaimIsWon(): void
     {
-        $this->guard->method('resolve')->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
-        $this->repository->expects(static::once())->method('claimMonitoring')->with(self::PAIRING_ID, 30)->willReturn(1);
+        $this->guard->method('resolve')
+            ->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
+        $this->repository->expects(self::once())->method('claimMonitoring')->with(self::PAIRING_ID, 30)->willReturn(
+            1
+        );
 
         $response = $this->controller->monitor($this->request(), $this->context);
 
-        static::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        static::assertSame('{"completed":false}', $response->getContent());
-        static::assertSame([self::PAIRING_ID], $this->controller->started);
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('{"completed":false}', $response->getContent());
+        self::assertSame([self::PAIRING_ID], $this->controller->started);
     }
 
     public function testMonitorStartsNoProcessWhenTheClaimIsLost(): void
     {
-        $this->guard->method('resolve')->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
-        $this->repository->method('claimMonitoring')->willReturn(0);
+        $this->guard->method('resolve')
+            ->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
+        $this->repository->method('claimMonitoring')
+            ->willReturn(0);
 
         $this->controller->monitor($this->request(), $this->context);
 
-        static::assertSame([], $this->controller->started);
+        self::assertSame([], $this->controller->started);
     }
 
     public function testCancelAnswersNotFoundAndCancelsNothingForAForeignPairing(): void
     {
-        $this->guard->method('resolve')->willThrowException(new PairingException('Pairing not found'));
-        $this->expressPaymentService->expects(static::never())->method('cancelFastCheckoutCheckIn');
-        $this->pairingService->expects(static::never())->method('cancel');
+        $this->guard->method('resolve')
+            ->willThrowException(new PairingException('Pairing not found'));
+        $this->expressPaymentService->expects(self::never())->method('cancelFastCheckoutCheckIn');
+        $this->pairingService->expects(self::never())->method('cancel');
 
         $response = $this->controller->cancel($this->request(), $this->context);
 
-        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
-        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+        self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        self::assertSame(self::NOT_FOUND_BODY, $response->getContent());
     }
 
     public function testCancelMakesNoTwintCallForAFinishedPairing(): void
     {
-        $this->guard->method('resolve')->willReturn($this->pairing(true, PairingEntity::STATUS_DONE));
-        $this->expressPaymentService->expects(static::never())->method('cancelFastCheckoutCheckIn');
-        $this->pairingService->expects(static::never())->method('cancel');
+        $this->guard->method('resolve')
+            ->willReturn($this->pairing(true, PairingEntity::STATUS_DONE));
+        $this->expressPaymentService->expects(self::never())->method('cancelFastCheckoutCheckIn');
+        $this->pairingService->expects(self::never())->method('cancel');
 
         $response = $this->controller->cancel($this->request(), $this->context);
 
-        static::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        static::assertSame('{"success":false}', $response->getContent());
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('{"success":false}', $response->getContent());
     }
 
     public function testCancelCancelsTheCallersOpenExpressPairing(): void
     {
         $pairing = $this->pairing(true, 'PAIRING_IN_PROGRESS');
-        $this->guard->method('resolve')->willReturn($pairing);
-        $this->expressPaymentService->expects(static::once())->method('cancelFastCheckoutCheckIn')->with($pairing);
+        $this->guard->method('resolve')
+            ->willReturn($pairing);
+        $this->expressPaymentService->expects(self::once())->method('cancelFastCheckoutCheckIn')->with($pairing);
 
         $response = $this->controller->cancel($this->request(), $this->context);
 
-        static::assertSame('{"success":true}', $response->getContent());
+        self::assertSame('{"success":true}', $response->getContent());
     }
 
     public function testExpressAnswersNotFoundForAForeignPairing(): void
     {
-        $this->guard->method('resolve')->willThrowException(new PairingException('Pairing not found'));
-        $this->repository->expects(static::never())->method('fetchCart');
-        $this->repository->expects(static::never())->method('fetchOrder');
+        $this->guard->method('resolve')
+            ->willThrowException(new PairingException('Pairing not found'));
+        $this->repository->expects(self::never())->method('fetchCart');
+        $this->repository->expects(self::never())->method('fetchOrder');
 
         $response = $this->controller->express($this->request(), $this->context);
 
-        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
-        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+        self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        self::assertSame(self::NOT_FOUND_BODY, $response->getContent());
     }
 
     public function testExpressCheckoutAnswersNotFoundWhileExpressIsNotAvailable(): void
     {
-        $this->availability->method('isAvailable')->willReturn(false);
-        $this->checkoutService->expects(static::never())->method('pairing');
+        $this->availability->method('isAvailable')
+            ->willReturn(false);
+        $this->checkoutService->expects(self::never())->method('pairing');
 
         $response = $this->controller->expressCheckout(new Request(), $this->context);
 
-        static::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
-        static::assertSame(self::NOT_FOUND_BODY, $response->getContent());
+        self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        self::assertSame(self::NOT_FOUND_BODY, $response->getContent());
     }
 
     private function request(): Request

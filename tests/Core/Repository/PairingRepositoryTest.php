@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Twint\Tests\Core\Repository;
 
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Checkout\Cart\AbstractCartPersister;
 use Shopware\Core\Checkout\Cart\SalesChannel\CartService;
@@ -15,6 +16,9 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\RangeFilter;
 use Twint\Core\Repository\PairingRepository;
 use Twint\Core\Setting\Settings;
 
+/**
+ * @internal
+ */
 class PairingRepositoryTest extends TestCase
 {
     public function testLoadInProcessPairingsOnlyLoadsPairingsInsideMonitorWindow(): void
@@ -26,8 +30,10 @@ class PairingRepositoryTest extends TestCase
             static fn ($filter): bool => $filter instanceof RangeFilter && $filter->getField() === 'createdAgo'
         ));
 
-        static::assertCount(1, $rangeFilters);
-        static::assertSame([RangeFilter::LT => Settings::PAIRING_MONITOR_WINDOW], $rangeFilters[0]->getParameters());
+        self::assertCount(1, $rangeFilters);
+        self::assertSame([
+            RangeFilter::LT => Settings::PAIRING_MONITOR_WINDOW,
+        ], $rangeFilters[0]->getParameters());
     }
 
     public function testLoadInProcessPairingsKeepsStatusFilter(): void
@@ -39,7 +45,7 @@ class PairingRepositoryTest extends TestCase
             static fn ($filter): bool => $filter instanceof EqualsAnyFilter && $filter->getField() === 'status'
         );
 
-        static::assertCount(1, $statusFilters);
+        self::assertCount(1, $statusFilters);
     }
 
     private function captureInProcessCriteria(): Criteria
@@ -57,27 +63,27 @@ class PairingRepositoryTest extends TestCase
             $this->createMock(AbstractCartPersister::class),
             $this->createMock(EntityRepository::class),
             $this->createMock(CartService::class),
-            $this->createMock(\Doctrine\DBAL\Connection::class),
+            $this->createMock(Connection::class),
             $this->createMock(EntityRepository::class)
         );
 
         $repository->loadInProcessPairings();
 
-        static::assertInstanceOf(Criteria::class, $captured);
+        self::assertInstanceOf(Criteria::class, $captured);
         return $captured;
     }
 
     public function testClaimMonitoringIsOneConditionalUpdate(): void
     {
-        $connection = $this->createMock(\Doctrine\DBAL\Connection::class);
-        $connection->expects(static::once())
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())
             ->method('executeStatement')
             ->with(
                 // The claim and the window check must be the same statement.
-                static::logicalAnd(
-                    static::stringContains('SET checked_at = NOW()'),
-                    static::stringContains('checked_at IS NULL'),
-                    static::stringContains('(UNIX_TIMESTAMP() - UNIX_TIMESTAMP(checked_at)) >= :window')
+                self::logicalAnd(
+                    self::stringContains('SET checked_at = NOW()'),
+                    self::stringContains('checked_at IS NULL'),
+                    self::stringContains('(UNIX_TIMESTAMP() - UNIX_TIMESTAMP(checked_at)) >= :window')
                 ),
                 [
                     'id' => 'f5d8eb33-6759-4800-8174-e2b86f0f1526',
@@ -86,18 +92,25 @@ class PairingRepositoryTest extends TestCase
             )
             ->willReturn(1);
 
-        static::assertSame(1, $this->repositoryWith($connection)->claimMonitoring('f5d8eb33-6759-4800-8174-e2b86f0f1526', 30));
+        self::assertSame(
+            1,
+            $this->repositoryWith($connection)->claimMonitoring('f5d8eb33-6759-4800-8174-e2b86f0f1526', 30)
+        );
     }
 
     public function testClaimMonitoringReportsALostClaim(): void
     {
-        $connection = $this->createMock(\Doctrine\DBAL\Connection::class);
-        $connection->method('executeStatement')->willReturn(0);
+        $connection = $this->createMock(Connection::class);
+        $connection->method('executeStatement')
+            ->willReturn(0);
 
-        static::assertSame(0, $this->repositoryWith($connection)->claimMonitoring('f5d8eb33-6759-4800-8174-e2b86f0f1526', 30));
+        self::assertSame(
+            0,
+            $this->repositoryWith($connection)->claimMonitoring('f5d8eb33-6759-4800-8174-e2b86f0f1526', 30)
+        );
     }
 
-    private function repositoryWith(\Doctrine\DBAL\Connection $connection): PairingRepository
+    private function repositoryWith(Connection $connection): PairingRepository
     {
         return new PairingRepository(
             $this->createMock(EntityRepository::class),
