@@ -8,11 +8,16 @@
             <argument type="service" id="Doctrine\DBAL\Connection"/>
         </service>
 
-        <service id="Twint\ExpressCheckout\Service\ExpressCheckoutButtonService">
+        <service id="Twint\ExpressCheckout\Service\ExpressCheckoutAvailability">
             <argument type="service" id="Twint\ExpressCheckout\Util\PaymentMethodUtil"/>
             <argument type="service" id="Twint\Core\Service\SettingServiceInterface"/>
             <argument type="service" id="Shopware\Core\Checkout\Payment\SalesChannel\PaymentMethodRoute"/>
             <argument type="service" id="Shopware\Core\System\Country\SalesChannel\CountryRoute"/>
+        </service>
+
+        <service id="Twint\ExpressCheckout\Service\ExpressCheckoutButtonService">
+            <argument type="service" id="Twint\Core\Service\SettingServiceInterface"/>
+            <argument type="service" id="Twint\ExpressCheckout\Service\ExpressCheckoutAvailability"/>
         </service>
 
         <service id="twint.service.express.checkout" class="Twint\ExpressCheckout\Service\ExpressCheckoutService">
