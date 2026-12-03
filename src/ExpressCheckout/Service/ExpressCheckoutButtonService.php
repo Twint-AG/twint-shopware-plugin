@@ -36,7 +36,8 @@ class ExpressCheckoutButtonService
             ->setPaymentMethods($paymentMethods);
 
         self::$buttons = $this->availability->isAvailable($context, $paymentMethods)
-            ? $this->settingService->getSetting($context->getSalesChannel()->getId())->getScreens()
+            ? $this->settingService->getSetting($context->getSalesChannel()->getId())
+                ->getScreens()
             : [];
 
         return self::$buttons;

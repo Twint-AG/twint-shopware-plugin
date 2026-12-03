@@ -30,32 +30,32 @@ class ExpressCheckoutAvailabilityTest extends TestCase
 
     public function testAvailableWhenEveryConditionHolds(): void
     {
-        static::assertTrue($this->isAvailable());
+        self::assertTrue($this->isAvailable());
     }
 
     public function testNotAvailableWhenCredentialsAreNotValidated(): void
     {
-        static::assertFalse($this->isAvailable(validated: false));
+        self::assertFalse($this->isAvailable(validated: false));
     }
 
     public function testNotAvailableWhenTheExpressMethodIsNotAmongTheAvailableMethods(): void
     {
-        static::assertFalse($this->isAvailable(methodAvailable: false));
+        self::assertFalse($this->isAvailable(methodAvailable: false));
     }
 
     public function testNotAvailableForAnotherCurrency(): void
     {
-        static::assertFalse($this->isAvailable(currency: 'EUR'));
+        self::assertFalse($this->isAvailable(currency: 'EUR'));
     }
 
     public function testNotAvailableWithoutTheAllowedCountry(): void
     {
-        static::assertFalse($this->isAvailable(country: 'DE'));
+        self::assertFalse($this->isAvailable(country: 'DE'));
     }
 
     public function testNotAvailableForACustomerGroupThatDisplaysNetPrices(): void
     {
-        static::assertFalse($this->isAvailable(displayGross: false));
+        self::assertFalse($this->isAvailable(displayGross: false));
     }
 
     private function isAvailable(
@@ -73,22 +73,29 @@ class ExpressCheckoutAvailabilityTest extends TestCase
         }
 
         $util = $this->createMock(PaymentMethodUtil::class);
-        $util->method('getExpressCheckoutMethodId')->willReturn(self::EXPRESS_METHOD);
+        $util->method('getExpressCheckoutMethodId')
+            ->willReturn(self::EXPRESS_METHOD);
         $util->method('isExpressCheckoutEnabled')
-            ->willReturnCallback(static fn ($context, ?PaymentMethodCollection $given = null): bool => $given !== null && $given->has(self::EXPRESS_METHOD));
+            ->willReturnCallback(
+                static fn ($context, ?PaymentMethodCollection $given = null): bool => $given !== null && $given->has(self::EXPRESS_METHOD)
+            );
 
         $setting = $this->createMock(TwintSettingStruct::class);
-        $setting->method('getValidated')->willReturn($validated);
+        $setting->method('getValidated')
+            ->willReturn($validated);
         $settings = $this->createMock(SettingServiceInterface::class);
-        $settings->method('getSetting')->willReturn($setting);
+        $settings->method('getSetting')
+            ->willReturn($setting);
 
         $countryEntity = new CountryEntity();
         $countryEntity->setId('019fdb4e653373b8a1b499d3d13a9275');
         $countryEntity->setIso($country);
         $countryResponse = $this->createMock(CountryRouteResponse::class);
-        $countryResponse->method('getCountries')->willReturn(new CountryCollection([$countryEntity]));
+        $countryResponse->method('getCountries')
+            ->willReturn(new CountryCollection([$countryEntity]));
         $countries = $this->createMock(AbstractCountryRoute::class);
-        $countries->method('load')->willReturn($countryResponse);
+        $countries->method('load')
+            ->willReturn($countryResponse);
 
         $channel = new SalesChannelEntity();
         $channel->setId('019fdb4ea191735d95da829c343bc779');
@@ -98,9 +105,12 @@ class ExpressCheckoutAvailabilityTest extends TestCase
         $group->setDisplayGross($displayGross);
 
         $context = $this->createMock(SalesChannelContext::class);
-        $context->method('getSalesChannel')->willReturn($channel);
-        $context->method('getCurrency')->willReturn($currencyEntity);
-        $context->method('getCurrentCustomerGroup')->willReturn($group);
+        $context->method('getSalesChannel')
+            ->willReturn($channel);
+        $context->method('getCurrency')
+            ->willReturn($currencyEntity);
+        $context->method('getCurrentCustomerGroup')
+            ->willReturn($group);
 
         $availability = new ExpressCheckoutAvailability(
             $util,
