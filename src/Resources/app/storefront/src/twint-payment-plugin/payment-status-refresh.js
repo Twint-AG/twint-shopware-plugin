@@ -86,6 +86,11 @@ export default class PaymentStatusRefresh extends Plugin {
     url = url.replace('--hash--', this.options.pairingHash);
 
     this.client.post(url, [], (response, request) => {
+      // 404: the pairing is not (or no longer) this shopper's; nothing to cancel.
+      if (request.status === 404) {
+        return;
+      }
+
       const data = JSON.parse(response);
 
       if (request.status !== 200 || !data.success) {
@@ -109,6 +114,10 @@ export default class PaymentStatusRefresh extends Plugin {
 
     this.client.get(url, (response, request) => {
       this.checking = false;
+
+      if (request.status === 404) {
+        return this.onPairingGone();
+      }
 
       if (request.status !== 200) {
         return this.onError(request);
@@ -142,6 +151,16 @@ export default class PaymentStatusRefresh extends Plugin {
     ExpressCheckoutButton.modal.updateContent(data['error-message']);
     let titleEl = DomAccess.querySelector(document, '.js-pseudo-modal .twint-modal .modal-title');
     titleEl.innerHTML = titleEl.getAttribute('data-finish');
+  }
+
+  // The server answers 404 for a pairing that does not exist or is not this shopper's
+  // (e.g. the session changed while the modal was open). Final: stop polling, close the modal.
+  onPairingGone() {
+    clearTimeout(this.timeoutId);
+    PaymentStatusRefresh.startedAt = null;
+    this.success = false;
+
+    ExpressCheckoutButton.modal.close();
   }
 
   isOnCartPage() {
