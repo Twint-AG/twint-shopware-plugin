@@ -93,6 +93,12 @@ export default class PaymentStatusRefresh extends Plugin {
 
       const data = JSON.parse(response);
 
+      // An already-finished pairing answers {success:false, finished:true}: a benign
+      // no-op (e.g. the modal closed after payment), not an error.
+      if (data.finished) {
+        return;
+      }
+
       if (request.status !== 200 || !data.success) {
         console.error("Cannot cancel payment");
       }

@@ -146,7 +146,7 @@ class CheckoutControllerTest extends TestCase
         $response = $this->controller->cancel($this->request(), $this->context);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        self::assertSame('{"success":false}', $response->getContent());
+        self::assertSame('{"success":false,"finished":true}', $response->getContent());
     }
 
     public function testCancelCancelsTheCallersOpenExpressPairing(): void

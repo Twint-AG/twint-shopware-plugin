@@ -179,8 +179,11 @@ class CheckoutController extends StorefrontController
         }
 
         if ($pairing->isFinished()) {
+            // A no-op, not a failure: the pairing is already done (e.g. the modal closed
+            // after payment). 'finished' lets the client skip its error branch.
             return $this->json([
                 'success' => false,
+                'finished' => true,
             ]);
         }
 
