@@ -4,7 +4,7 @@
 
 {% block twint_express_checkout_button %}
     <button type="button" class="twint-button" data-twint-express-checkout-button
-            data-twint-express-checkout-button-options="{{ { useCart: useCart } | json_encode }}"
+            data-twint-express-checkout-button-options="{{ { useCart: useCart, unavailableMessage: 'twintPayment.notice.expressUnavailable'|trans } | json_encode }}"
             {{ disabled is defined and disabled ? 'disabled' : '' }}
         >
         <span class="twint-button_icon_block">
