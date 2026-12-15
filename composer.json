@@ -64,6 +64,12 @@
       "php-http/discovery": true,
       "dealerdirect/phpcodesniffer-composer-installer": true,
       "symfony/runtime": true
+    },
+    "audit": {
+      "ignore": {
+        "PKSA-m8t6-hj2n-hhkz": "transitive dep azjezz/psl via twint-ag/sdk -> veewee/xml; not used directly, no advisory-free resolution on PHP 8.2/8.3",
+        "PKSA-kg1r-7jcr-ypvg": "transitive dep azjezz/psl via twint-ag/sdk -> veewee/xml; not used directly, no advisory-free resolution on PHP 8.2/8.3"
+      }
     }
   }
 }
