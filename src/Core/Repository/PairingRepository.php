@@ -150,21 +150,44 @@ class PairingRepository
 
     /**
      * Atomic claim: only the first of several concurrent monitoring requests moves checked_at
-     * into the monitoring window and gets a non-zero affected-row count; it alone starts the
-     * poll process. Same statement shape as updateCheckedAt(), which the version trigger of
-     * twint_pairing leaves alone (the version column is not touched).
+     * into the monitoring window; it alone starts the poll process. Same statement shape as
+     * updateCheckedAt(), which the version trigger of twint_pairing leaves alone (the version
+     * column is not touched).
      *
      * @throws Exception
+     * @return string|null the claim time, which releaseMonitoring() takes; null when the claim is lost
      */
-    public function claimMonitoring(string $pairingId, int $windowSeconds): int|string
+    public function claimMonitoring(string $pairingId, int $windowSeconds): ?string
     {
-        return $this->db->executeStatement('
+        $claimedAt = (string) $this->db->fetchOne('SELECT NOW(3)');
+        $claimed = $this->db->executeStatement('
             UPDATE ' . PairingDefinition::ENTITY_NAME . '
-            SET checked_at = NOW()
+            SET checked_at = :claimedAt
             WHERE id = :id
               AND (checked_at IS NULL OR (UNIX_TIMESTAMP() - UNIX_TIMESTAMP(checked_at)) >= :window)', [
             'id' => $pairingId,
+            'claimedAt' => $claimedAt,
             'window' => $windowSeconds,
+        ]);
+
+        return (int) $claimed > 0 ? $claimedAt : null;
+    }
+
+    /**
+     * Gives a claim back when its poll process did not start, so the next monitoring request
+     * can claim at once. Matching on the claim time leaves a later heartbeat untouched.
+     *
+     * @throws Exception
+     */
+    public function releaseMonitoring(string $pairingId, string $claimedAt): int|string
+    {
+        return $this->db->executeStatement('
+            UPDATE ' . PairingDefinition::ENTITY_NAME . '
+            SET checked_at = NULL
+            WHERE id = :id
+              AND checked_at = :claimedAt', [
+            'id' => $pairingId,
+            'claimedAt' => $claimedAt,
         ]);
     }
 

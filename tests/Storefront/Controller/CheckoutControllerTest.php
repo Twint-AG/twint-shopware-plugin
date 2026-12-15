@@ -6,11 +6,13 @@ namespace Twint\Tests\Storefront\Controller;
 
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 use Shopware\Core\Checkout\Cart\SalesChannel\CartService;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 use Twint\Core\DataAbstractionLayer\Entity\Pairing\PairingEntity;
 use Twint\Core\Repository\PairingRepository;
 use Twint\Core\Service\PairingAccessGuard;
@@ -29,6 +31,8 @@ use Twint\Storefront\Controller\CheckoutController;
 class CheckoutControllerTest extends TestCase
 {
     private const PAIRING_ID = 'f5d8eb33-6759-4800-8174-e2b86f0f1526';
+
+    private const CLAIMED_AT = '2026-12-15 10:00:00.123';
 
     private const NOT_FOUND_BODY = '{"completed":true,"orderId":null,"status":"NOT_FOUND"}';
 
@@ -75,8 +79,19 @@ class CheckoutControllerTest extends TestCase
              */
             public array $started = [];
 
+            /**
+             * Thrown by the next startProcess() call, once.
+             */
+            public ?Throwable $startFailure = null;
+
             protected function startProcess(string $paring, bool $disableInput = true)
             {
+                if ($this->startFailure instanceof Throwable) {
+                    $failure = $this->startFailure;
+                    $this->startFailure = null;
+
+                    throw $failure;
+                }
                 $this->started[] = $paring;
             }
         };
@@ -101,8 +116,9 @@ class CheckoutControllerTest extends TestCase
         $this->guard->method('resolve')
             ->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
         $this->repository->expects(self::once())->method('claimMonitoring')->with(self::PAIRING_ID, 30)->willReturn(
-            1
+            self::CLAIMED_AT
         );
+        $this->repository->expects(self::never())->method('releaseMonitoring');
 
         $response = $this->controller->monitor($this->request(), $this->context);
 
@@ -116,11 +132,36 @@ class CheckoutControllerTest extends TestCase
         $this->guard->method('resolve')
             ->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
         $this->repository->method('claimMonitoring')
-            ->willReturn(0);
+            ->willReturn(null);
+        $this->repository->expects(self::never())->method('releaseMonitoring');
 
         $this->controller->monitor($this->request(), $this->context);
 
         self::assertSame([], $this->controller->started);
+    }
+
+    public function testMonitorReleasesItsClaimWhenTheProcessFailsToStartSoTheNextPollRetries(): void
+    {
+        $this->guard->method('resolve')
+            ->willReturn($this->pairing(true, 'PAIRING_IN_PROGRESS'));
+        $this->repository->expects(self::exactly(2))->method('claimMonitoring')->with(self::PAIRING_ID, 30)
+            ->willReturn(self::CLAIMED_AT);
+        // Only the failed launch gives its claim back, and only its own (matched by the claim time).
+        $this->repository->expects(self::once())->method('releaseMonitoring')->with(
+            self::PAIRING_ID,
+            self::CLAIMED_AT
+        );
+        $this->controller->startFailure = new RuntimeException('Unable to launch a new process.');
+
+        $failed = $this->controller->monitor($this->request(), $this->context);
+
+        self::assertSame(Response::HTTP_OK, $failed->getStatusCode());
+        self::assertSame('{"completed":false}', $failed->getContent());
+        self::assertSame([], $this->controller->started);
+
+        $this->controller->monitor($this->request(), $this->context);
+
+        self::assertSame([self::PAIRING_ID], $this->controller->started);
     }
 
     public function testCancelAnswersNotFoundAndCancelsNothingForAForeignPairing(): void

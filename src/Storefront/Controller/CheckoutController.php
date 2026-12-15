@@ -130,10 +130,19 @@ class CheckoutController extends StorefrontController
         try {
             // Several requests can arrive before the poll process writes its first checked_at;
             // only the one that wins the claim starts the process.
-            if (!$pairing->isFinished() && !$this->isRunning($pairing)
-                && (int) $this->paringLoader->claimMonitoring($pairingUuid, self::TIME_WINDOW_SECONDS) > 0) {
-                $this->logger->info('TWINT start process: ' . $pairingUuid);
-                $this->startProcess($pairingUuid, true);
+            if (!$pairing->isFinished() && !$this->isRunning($pairing)) {
+                $claimedAt = $this->paringLoader->claimMonitoring($pairingUuid, self::TIME_WINDOW_SECONDS);
+                if ($claimedAt !== null) {
+                    $this->logger->info('TWINT start process: ' . $pairingUuid);
+                    try {
+                        $this->startProcess($pairingUuid, true);
+                    } catch (Throwable $e) {
+                        // No process is running: give the claim back so the next request retries.
+                        $this->paringLoader->releaseMonitoring($pairingUuid, $claimedAt);
+
+                        throw $e;
+                    }
+                }
             }
         } catch (Throwable $e) {
             $this->logger->error('TWINT start process Error: ' . $e->getMessage());

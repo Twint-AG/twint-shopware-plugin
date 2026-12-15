@@ -21,6 +21,10 @@ use Twint\Core\Setting\Settings;
  */
 class PairingRepositoryTest extends TestCase
 {
+    private const PAIRING_ID = 'f5d8eb33-6759-4800-8174-e2b86f0f1526';
+
+    private const CLAIMED_AT = '2026-12-15 10:00:00.123';
+
     public function testLoadInProcessPairingsOnlyLoadsPairingsInsideMonitorWindow(): void
     {
         $criteria = $this->captureInProcessCriteria();
@@ -76,38 +80,60 @@ class PairingRepositoryTest extends TestCase
     public function testClaimMonitoringIsOneConditionalUpdate(): void
     {
         $connection = $this->createMock(Connection::class);
+        $connection->method('fetchOne')
+            ->with('SELECT NOW(3)')
+            ->willReturn(self::CLAIMED_AT);
         $connection->expects(self::once())
             ->method('executeStatement')
             ->with(
                 // The claim and the window check must be the same statement.
                 self::logicalAnd(
-                    self::stringContains('SET checked_at = NOW()'),
+                    self::stringContains('SET checked_at = :claimedAt'),
                     self::stringContains('checked_at IS NULL'),
                     self::stringContains('(UNIX_TIMESTAMP() - UNIX_TIMESTAMP(checked_at)) >= :window')
                 ),
                 [
-                    'id' => 'f5d8eb33-6759-4800-8174-e2b86f0f1526',
+                    'id' => self::PAIRING_ID,
+                    'claimedAt' => self::CLAIMED_AT,
                     'window' => 30,
                 ]
             )
             ->willReturn(1);
 
-        self::assertSame(
-            1,
-            $this->repositoryWith($connection)->claimMonitoring('f5d8eb33-6759-4800-8174-e2b86f0f1526', 30)
-        );
+        self::assertSame(self::CLAIMED_AT, $this->repositoryWith($connection)->claimMonitoring(self::PAIRING_ID, 30));
     }
 
     public function testClaimMonitoringReportsALostClaim(): void
     {
         $connection = $this->createMock(Connection::class);
+        $connection->method('fetchOne')
+            ->willReturn(self::CLAIMED_AT);
         $connection->method('executeStatement')
             ->willReturn(0);
 
-        self::assertSame(
-            0,
-            $this->repositoryWith($connection)->claimMonitoring('f5d8eb33-6759-4800-8174-e2b86f0f1526', 30)
-        );
+        self::assertNull($this->repositoryWith($connection)->claimMonitoring(self::PAIRING_ID, 30));
+    }
+
+    public function testReleaseMonitoringOnlyClearsTheClaimItWasGiven(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects(self::once())
+            ->method('executeStatement')
+            ->with(
+                // A heartbeat written after the claim no longer matches and stays.
+                self::logicalAnd(
+                    self::stringContains('SET checked_at = NULL'),
+                    self::stringContains('checked_at = :claimedAt')
+                ),
+                [
+                    'id' => self::PAIRING_ID,
+                    'claimedAt' => self::CLAIMED_AT,
+                ]
+            )
+            ->willReturn(1);
+
+        $this->repositoryWith($connection)
+            ->releaseMonitoring(self::PAIRING_ID, self::CLAIMED_AT);
     }
 
     private function repositoryWith(Connection $connection): PairingRepository
