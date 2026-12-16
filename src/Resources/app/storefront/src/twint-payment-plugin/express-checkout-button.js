@@ -128,6 +128,9 @@ export default class ExpressCheckoutButton extends Plugin {
             notice.setAttribute('role', 'alert');
             notice.textContent = this.options.unavailableMessage;
 
+            // The modal is shared with the payment content, which sets a close handler that
+            // cancels its pairing. The notice has nothing to do on close.
+            ExpressCheckoutButton.modal.setOnClosed(() => {});
             ExpressCheckoutButton.modal.open();
             ExpressCheckoutButton.modal.updateContent(notice.outerHTML);
         }
