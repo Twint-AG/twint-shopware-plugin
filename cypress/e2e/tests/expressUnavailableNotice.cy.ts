@@ -54,6 +54,11 @@ describe("Express Checkout unavailable notice", () => {
   })
 
   it('Closing the notice after a payment modal should not cancel that payment again', () => {
+    // Keep the status poll "pending". A poll that is in flight while the payment modal closes
+    // goes on polling, and cancels a second time by itself once it sees the pairing cancelled;
+    // that is not the close handler under test and would make this count depend on timing.
+    cy.intercept("GET", "**/payment/monitoring/**", { completed: false })
+
     // A real Express Checkout first: closing its modal cancels the pairing, once
     cy.get(homePage.twintExpressBtn).first().click()
     cy.get(paymentContent, { timeout: 60000 }).should("exist")
