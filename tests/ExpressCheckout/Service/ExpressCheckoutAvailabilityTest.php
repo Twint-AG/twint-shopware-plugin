@@ -9,6 +9,7 @@ use Shopware\Core\Checkout\Customer\Aggregate\CustomerGroup\CustomerGroupEntity;
 use Shopware\Core\Checkout\Payment\PaymentMethodCollection;
 use Shopware\Core\Checkout\Payment\PaymentMethodEntity;
 use Shopware\Core\Checkout\Payment\SalesChannel\AbstractPaymentMethodRoute;
+use Shopware\Core\Checkout\Payment\SalesChannel\PaymentMethodRouteResponse;
 use Shopware\Core\System\Country\CountryCollection;
 use Shopware\Core\System\Country\CountryEntity;
 use Shopware\Core\System\Country\SalesChannel\AbstractCountryRoute;
@@ -16,6 +17,7 @@ use Shopware\Core\System\Country\SalesChannel\CountryRouteResponse;
 use Shopware\Core\System\Currency\CurrencyEntity;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Core\System\SalesChannel\SalesChannelEntity;
+use Symfony\Component\HttpFoundation\Request;
 use Twint\Core\Model\TwintSettingStruct;
 use Twint\Core\Service\SettingServiceInterface;
 use Twint\ExpressCheckout\Service\ExpressCheckoutAvailability;
@@ -58,12 +60,45 @@ class ExpressCheckoutAvailabilityTest extends TestCase
         self::assertFalse($this->isAvailable(displayGross: false));
     }
 
+    public function testWithoutACollectionOnlyTheMethodsAvailableAtCheckoutCount(): void
+    {
+        $method = new PaymentMethodEntity();
+        $method->setId(self::EXPRESS_METHOD);
+        $response = $this->createMock(PaymentMethodRouteResponse::class);
+        $response->method('getPaymentMethods')
+            ->willReturn(new PaymentMethodCollection([$method]));
+
+        $route = $this->createMock(AbstractPaymentMethodRoute::class);
+        // The same filter the checkout uses: methods blocked by a rule are left out.
+        $route->expects(self::once())
+            ->method('load')
+            ->with(self::callback(
+                static fn (Request $request): bool => $request->query->get('onlyAvailable') === '1'
+            ))
+            ->willReturn($response);
+
+        self::assertTrue($this->isAvailable(route: $route));
+    }
+
+    public function testNotAvailableWithoutACollectionWhenCheckoutDoesNotOfferTheExpressMethod(): void
+    {
+        $response = $this->createMock(PaymentMethodRouteResponse::class);
+        $response->method('getPaymentMethods')
+            ->willReturn(new PaymentMethodCollection());
+        $route = $this->createMock(AbstractPaymentMethodRoute::class);
+        $route->method('load')
+            ->willReturn($response);
+
+        self::assertFalse($this->isAvailable(route: $route));
+    }
+
     private function isAvailable(
         bool $validated = true,
         bool $methodAvailable = true,
         string $currency = 'CHF',
         string $country = 'CH',
-        bool $displayGross = true
+        bool $displayGross = true,
+        ?AbstractPaymentMethodRoute $route = null
     ): bool {
         $methods = new PaymentMethodCollection();
         if ($methodAvailable) {
@@ -115,10 +150,13 @@ class ExpressCheckoutAvailabilityTest extends TestCase
         $availability = new ExpressCheckoutAvailability(
             $util,
             $settings,
-            $this->createMock(AbstractPaymentMethodRoute::class),
+            $route ?? $this->createMock(AbstractPaymentMethodRoute::class),
             $countries
         );
 
-        return $availability->isAvailable($context, $methods);
+        // With a route the caller passes no collection, so the service loads the methods itself.
+        return $route instanceof AbstractPaymentMethodRoute
+            ? $availability->isAvailable($context)
+            : $availability->isAvailable($context, $methods);
     }
 }

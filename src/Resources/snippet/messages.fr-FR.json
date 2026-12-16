@@ -7,6 +7,7 @@
         },
         "notice": {
             "hasProductInCart": "Votre panier contient déjà des produits. Veuillez vérifier votre panier avant de continuer.",
+            "expressUnavailable": "TWINT Express Checkout n'est pas disponible pour le moment. Veuillez recharger la page ou finaliser votre commande via le checkout habituel.",
             "noShippingMethod": "TWINT Express Checkout n'est pas disponible pour ce panier, car aucun mode de livraison compatible n'a été trouvé. Vous pouvez tout de même finaliser votre commande via le checkout habituel.",
             "paymentMethodNotAvailable": "TWINT n'est pas disponible pour les articles de votre panier. Veuillez choisir un autre mode de paiement."
         },
