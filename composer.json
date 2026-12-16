@@ -67,8 +67,8 @@
     },
     "audit": {
       "ignore": {
-        "PKSA-m8t6-hj2n-hhkz": "transitive dep azjezz/psl via twint-ag/sdk -> veewee/xml; not used directly, no advisory-free resolution on PHP 8.2/8.3",
-        "PKSA-kg1r-7jcr-ypvg": "transitive dep azjezz/psl via twint-ag/sdk -> veewee/xml; not used directly, no advisory-free resolution on PHP 8.2/8.3"
+        "PKSA-m8t6-hj2n-hhkz": "azjezz/psl, transitive via twint-ag/sdk; GHSA-q8cp-xq93-r9jr (Filesystem create_temporary_file, not used); the fix (PSL 6.4) needs PHP 8.4; blocks the resolve on PHP 8.2",
+        "PKSA-1pqq-yj5w-1wd4": "php-standard-library/php-standard-library, transitive via twint-ag/sdk; the same GHSA-q8cp-xq93-r9jr under the renamed package; blocks the resolve on PHP 8.3"
       }
     }
   }
