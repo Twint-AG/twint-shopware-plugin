@@ -10,6 +10,9 @@ export default class PaymentStatusRefresh extends Plugin {
   
   static startedAt = null;
 
+  // The instance whose payment the shared Express modal shows; null once that modal is closed.
+  static active = null;
+
   static options = {
     containerSelector: '.twint-qr-container',
     pairingHash: null,
@@ -65,12 +68,17 @@ export default class PaymentStatusRefresh extends Plugin {
   registerEvents() {
     if (!this.registered) {
       ExpressCheckoutButton.modal.setOnClosed(this.onModalClosed.bind(this));
+      PaymentStatusRefresh.active = this;
 
       this.registered = true;
     }
   }
 
   onModalClosed(event) {
+    if (PaymentStatusRefresh.active === this) {
+      PaymentStatusRefresh.active = null;
+    }
+
     clearTimeout(this.timeoutId);
     PaymentStatusRefresh.startedAt = null;
 
@@ -120,6 +128,12 @@ export default class PaymentStatusRefresh extends Plugin {
 
     this.client.get(url, (response, request) => {
       this.checking = false;
+
+      // A poll that was in flight when the modal closed is answered later. The modal and the
+      // timer may belong to a newer payment by then, so this answer must not touch them.
+      if (PaymentStatusRefresh.active !== this) {
+        return;
+      }
 
       if (request.status === 404) {
         return this.onPairingGone();
