@@ -10,6 +10,9 @@ export default class PaymentStatusRefresh extends Plugin {
   
   static startedAt = null;
 
+  // The instance whose payment the shared Express modal shows; null once that modal is closed.
+  static active = null;
+
   static options = {
     containerSelector: '.twint-qr-container',
     pairingHash: null,
@@ -65,12 +68,17 @@ export default class PaymentStatusRefresh extends Plugin {
   registerEvents() {
     if (!this.registered) {
       ExpressCheckoutButton.modal.setOnClosed(this.onModalClosed.bind(this));
+      PaymentStatusRefresh.active = this;
 
       this.registered = true;
     }
   }
 
   onModalClosed(event) {
+    if (PaymentStatusRefresh.active === this) {
+      PaymentStatusRefresh.active = null;
+    }
+
     clearTimeout(this.timeoutId);
     PaymentStatusRefresh.startedAt = null;
 
@@ -86,7 +94,18 @@ export default class PaymentStatusRefresh extends Plugin {
     url = url.replace('--hash--', this.options.pairingHash);
 
     this.client.post(url, [], (response, request) => {
+      // 404: the pairing is not (or no longer) this shopper's; nothing to cancel.
+      if (request.status === 404) {
+        return;
+      }
+
       const data = JSON.parse(response);
+
+      // An already-finished pairing answers {success:false, finished:true}: a benign
+      // no-op (e.g. the modal closed after payment), not an error.
+      if (data.finished) {
+        return;
+      }
 
       if (request.status !== 200 || !data.success) {
         console.error("Cannot cancel payment");
@@ -109,6 +128,16 @@ export default class PaymentStatusRefresh extends Plugin {
 
     this.client.get(url, (response, request) => {
       this.checking = false;
+
+      // A poll that was in flight when the modal closed is answered later. The modal and the
+      // timer may belong to a newer payment by then, so this answer must not touch them.
+      if (PaymentStatusRefresh.active !== this) {
+        return;
+      }
+
+      if (request.status === 404) {
+        return this.onPairingGone();
+      }
 
       if (request.status !== 200) {
         return this.onError(request);
@@ -142,6 +171,16 @@ export default class PaymentStatusRefresh extends Plugin {
     ExpressCheckoutButton.modal.updateContent(data['error-message']);
     let titleEl = DomAccess.querySelector(document, '.js-pseudo-modal .twint-modal .modal-title');
     titleEl.innerHTML = titleEl.getAttribute('data-finish');
+  }
+
+  // The server answers 404 for a pairing that does not exist or is not this shopper's
+  // (e.g. the session changed while the modal was open). Final: stop polling, close the modal.
+  onPairingGone() {
+    clearTimeout(this.timeoutId);
+    PaymentStatusRefresh.startedAt = null;
+    this.success = false;
+
+    ExpressCheckoutButton.modal.close();
   }
 
   isOnCartPage() {

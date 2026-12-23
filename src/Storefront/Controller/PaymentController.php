@@ -6,19 +6,14 @@ namespace Twint\Storefront\Controller;
 
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
-use Exception;
-use Http\Client\Common\Exception\HttpClientNotFoundException;
-use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
-use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
-use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Storefront\Controller\StorefrontController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
-use Twint\Core\DataAbstractionLayer\Entity\Pairing\PairingEntity;
+use Twint\Core\Service\PairingAccessGuard;
 use Twint\Core\Service\PaymentService;
-use Twint\Core\Util\CryptoHandler;
+use Twint\ExpressCheckout\Exception\PairingException;
 
 #[Route(defaults: [
     '_routeScope' => ['storefront'],
@@ -26,8 +21,7 @@ use Twint\Core\Util\CryptoHandler;
 class PaymentController extends StorefrontController
 {
     public function __construct(
-        private EntityRepository $pairingRepository,
-        private CryptoHandler $cryptoService,
+        private PairingAccessGuard $accessGuard,
         private PaymentService $paymentService,
     ) {
     }
@@ -35,10 +29,11 @@ class PaymentController extends StorefrontController
     #[Route(path: '/payment/waiting/{pairingId}', name: 'frontend.twint.waiting', methods: ['GET'])]
     public function showWaiting(Request $request, SalesChannelContext $context): Response
     {
-        $hash = $request->get('pairingId');
+        $hash = (string) $request->get('pairingId');
         try {
-            $pairing = $this->getPairing($hash, $context);
-        } catch (Exception $e) {
+            $pairing = $this->accessGuard->resolve($hash, $context);
+        } catch (PairingException) {
+            // Same answer for an unknown hash and for a pairing of someone else.
             return $this->redirectToRoute('frontend.account.order.page');
         }
 
@@ -71,23 +66,5 @@ class PaymentController extends StorefrontController
             'amount' => $pairing->getAmount(),
             'payLinks' => $this->paymentService->getPayLinks($pairing->getToken(), $pairing->getSalesChannelId()),
         ]);
-    }
-
-    private function getPairing(string $hash, SalesChannelContext $context): PairingEntity
-    {
-        $pairingId = $this->cryptoService->unHash($hash);
-        $criteria = new Criteria();
-        $criteria->addFilter(new EqualsFilter('id', $pairingId));
-        $criteria->addAssociation('order.transactions.stateMachineState');
-
-        /** @var PairingEntity $pairing */
-        $pairing = $this->pairingRepository->search($criteria, $context->getContext())
-            ->first();
-
-        if (!$pairing instanceof PairingEntity) {
-            throw new HttpClientNotFoundException($pairingId);
-        }
-
-        return $pairing;
     }
 }

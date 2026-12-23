@@ -24,6 +24,7 @@ use Throwable;
 use Twint\Command\TwintPollCommand;
 use Twint\Core\DataAbstractionLayer\Entity\Pairing\PairingEntity;
 use Twint\Core\Repository\PairingRepository;
+use Twint\Core\Service\PairingAccessGuard;
 use Twint\Core\Service\PairingService;
 use Twint\Core\Service\PaymentService;
 use Twint\Core\Util\CryptoHandler;
@@ -38,7 +39,8 @@ use Twint\ExpressCheckout\Service\ExpressPaymentService;
 ])]
 class CheckoutController extends StorefrontController
 {
-    private const TIME_WINDOW_SECONDS = 10; // 10 seconds
+    // A poll process counts as alive for 30 seconds (its loop sleeps up to 10).
+    private const TIME_WINDOW_SECONDS = 30;
 
     public function __construct(
         private string $projectDir,
@@ -51,6 +53,7 @@ class CheckoutController extends StorefrontController
         private readonly ExpressPaymentService $expressPaymentService,
         private readonly PairingService $pairingService,
         private readonly ExpressCheckoutAvailability $expressAvailability,
+        private readonly PairingAccessGuard $accessGuard,
     ) {
     }
 
@@ -117,29 +120,32 @@ class CheckoutController extends StorefrontController
     ], methods: ['GET'])]
     public function monitor(Request $request, SalesChannelContext $context): Response
     {
-        $pairingHash = $request->get('paringHash');
         try {
-            $pairingUuid = $this->cryptoService->unHash($pairingHash);
-            $pairing = $this->paringLoader->load($pairingUuid, $context->getContext());
+            $pairing = $this->accessGuard->resolve((string) $request->get('paringHash'), $context);
+        } catch (PairingException) {
+            return $this->pairingNotFound();
+        }
+        $pairingUuid = $pairing->getId();
 
+        try {
+            // Several requests can arrive before the poll process writes its first checked_at;
+            // only the one that wins the claim starts the process.
             if (!$pairing->isFinished() && !$this->isRunning($pairing)) {
-                $this->logger->info('TWINT start process: ' . $pairingUuid);
-                $this->startProcess($pairingUuid, true);
+                $claimedAt = $this->paringLoader->claimMonitoring($pairingUuid, self::TIME_WINDOW_SECONDS);
+                if ($claimedAt !== null) {
+                    $this->logger->info('TWINT start process: ' . $pairingUuid);
+                    try {
+                        $this->startProcess($pairingUuid, true);
+                    } catch (Throwable $e) {
+                        // No process is running: give the claim back so the next request retries.
+                        $this->paringLoader->releaseMonitoring($pairingUuid, $claimedAt);
+
+                        throw $e;
+                    }
+                }
             }
         } catch (Throwable $e) {
             $this->logger->error('TWINT start process Error: ' . $e->getMessage());
-            try {
-                $this->startProcess($pairingUuid, false);
-            } catch (Throwable $throwable) {
-                $this->addFlash(self::DANGER, $this->trans('twintPayment.error.pairingNotFound'));
-
-                return $this->json([
-                    'completed' => true,
-                    'orderId' => null,
-                    'status' => PairingEntity::STATUS_FAILED,
-                    'error-message' => $this->trans('twintPayment.error.paymentError'),
-                ]);
-            }
         }
 
         if ($pairing->isFinished()) {
@@ -175,11 +181,22 @@ class CheckoutController extends StorefrontController
     ], methods: ['POST'])]
     public function cancel(Request $request, SalesChannelContext $context): Response
     {
-        $pairingHash = $request->get('paringHash');
         try {
-            $pairingUuid = $this->cryptoService->unHash($pairingHash);
-            $pairing = $this->paringLoader->load($pairingUuid, $context->getContext());
+            $pairing = $this->accessGuard->resolve((string) $request->get('paringHash'), $context);
+        } catch (PairingException) {
+            return $this->pairingNotFound();
+        }
 
+        if ($pairing->isFinished()) {
+            // A no-op, not a failure: the pairing is already done (e.g. the modal closed
+            // after payment). 'finished' lets the client skip its error branch.
+            return $this->json([
+                'success' => false,
+                'finished' => true,
+            ]);
+        }
+
+        try {
             if ($pairing->getIsExpress()) {
                 $this->expressPaymentService->cancelFastCheckoutCheckIn($pairing);
             } else {
@@ -245,10 +262,14 @@ class CheckoutController extends StorefrontController
     ])]
     public function express(Request $request, SalesChannelContext $context): Response
     {
-        $pairingHash = $request->get('paringHash');
+        $pairingHash = (string) $request->get('paringHash');
         try {
-            $pairingUUid = $this->cryptoService->unHash($pairingHash);
-            $pairing = $this->paringLoader->load($pairingUUid, $context->getContext());
+            $pairing = $this->accessGuard->resolve($pairingHash, $context);
+        } catch (PairingException) {
+            return $this->pairingNotFound();
+        }
+
+        try {
             $pairing = $this->paringLoader->fetchCart($pairing, $context);
         } catch (Exception $e) {
             $this->addFlash(self::DANGER, $this->trans('twintPayment.error.pairingNotFound'));
