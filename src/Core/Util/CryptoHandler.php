@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Twint\Core\Util;
 
 use InvalidArgumentException;
-use RuntimeException;
 
 class CryptoHandler
 {
     public const CIPHERING = 'AES-128-CBC';
+
+    private const SIGNING_KEY_CONTEXT = 'twint-shopware/signed-token';
 
     public function __construct(
         private readonly string $key
@@ -91,45 +92,73 @@ class CryptoHandler
     }
 
     /**
-     * Converts a string to a hexadecimal representation and encodes it as a base64 string.
+     * Signs the given value and returns a URL-safe, tamper-evident token.
      *
-     * @param string $data The input string to be hashed.
-     * @return string The base64-encoded hexadecimal representation of the input string.
+     * The token is `base64url(data).base64url(HMAC-SHA256(data, signing key))`. The value stays
+     * recoverable (ownership is checked where the token is used); the signature stops forging a
+     * token for a value the caller never received. It contains no "/" so it fits one path segment.
+     *
+     * @param string $data The input string to be signed.
+     * @return string The signed, URL-safe token.
      */
     public function hash(string $data): string
     {
-        $hexString = unpack('H*', $data);
-        if ($hexString === false) {
-            throw new InvalidArgumentException('Failed to convert input data to hexadecimal.');
-        }
+        $signature = hash_hmac('sha256', $data, $this->signingKey(), true);
 
-        $hex = array_shift($hexString);
-        if ($hex === null) {
-            throw new RuntimeException('Unexpected error: Failed to extract hexadecimal string.');
-        }
-
-        return base64_encode($hex);
+        return $this->base64UrlEncode($data) . '.' . $this->base64UrlEncode($signature);
     }
 
     /**
-     * Decodes a base64-encoded hexadecimal string into its original string representation.
+     * Verifies a token produced by hash() and returns the original value.
      *
-     * @param string $encodedData The base64-encoded hexadecimal string to be decoded.
-     * @throws InvalidArgumentException If the input data is not a valid base64-encoded hexadecimal string.
-     * @return string The original string representation of the encoded data.
+     * @param string $encodedData The signed token.
+     * @throws InvalidArgumentException If the token is malformed or the signature does not match.
+     * @return string The original value.
      */
     public function unHash(string $encodedData): string
     {
-        $hex = base64_decode($encodedData, true);
-        if ($hex === false) {
-            throw new InvalidArgumentException('Invalid base64-encoded hexadecimal string.');
+        $parts = explode('.', $encodedData);
+        if (count($parts) !== 2) {
+            throw new InvalidArgumentException('Invalid signed token.');
         }
 
-        $decodedData = hex2bin($hex);
-        if ($decodedData === false) {
-            throw new InvalidArgumentException('Failed to decode the hexadecimal string.');
+        [$payload, $signature] = $parts;
+        $data = $this->base64UrlDecode($payload);
+
+        $expected = hash_hmac('sha256', $data, $this->signingKey(), true);
+        if (!hash_equals($expected, $this->base64UrlDecode($signature))) {
+            throw new InvalidArgumentException('Signature verification failed.');
         }
 
-        return $decodedData;
+        return $data;
+    }
+
+    /**
+     * Subkey used only for signing tokens, derived from the app secret, so a token signature can
+     * never stand in for the HMAC that encrypt()/decrypt() compute with the secret itself.
+     */
+    private function signingKey(): string
+    {
+        return hash_hmac('sha256', self::SIGNING_KEY_CONTEXT, $this->key, true);
+    }
+
+    private function base64UrlEncode(string $data): string
+    {
+        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+    }
+
+    private function base64UrlDecode(string $data): string
+    {
+        $remainder = strlen($data) % 4;
+        if ($remainder !== 0) {
+            $data .= str_repeat('=', 4 - $remainder);
+        }
+
+        $decoded = base64_decode(strtr($data, '-_', '+/'), true);
+        if ($decoded === false) {
+            throw new InvalidArgumentException('Invalid base64url token.');
+        }
+
+        return $decoded;
     }
 }
