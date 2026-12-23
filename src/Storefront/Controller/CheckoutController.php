@@ -29,6 +29,7 @@ use Twint\Core\Service\PaymentService;
 use Twint\Core\Util\CryptoHandler;
 use Twint\ExpressCheckout\Exception\ExpressCheckoutUnavailableException;
 use Twint\ExpressCheckout\Exception\PairingException;
+use Twint\ExpressCheckout\Service\ExpressCheckoutAvailability;
 use Twint\ExpressCheckout\Service\ExpressCheckoutServiceInterface;
 use Twint\ExpressCheckout\Service\ExpressPaymentService;
 
@@ -49,6 +50,7 @@ class CheckoutController extends StorefrontController
         private readonly LoggerInterface $logger,
         private readonly ExpressPaymentService $expressPaymentService,
         private readonly PairingService $pairingService,
+        private readonly ExpressCheckoutAvailability $expressAvailability,
     ) {
     }
 
@@ -58,6 +60,10 @@ class CheckoutController extends StorefrontController
     ])]
     public function expressCheckout(Request $request, SalesChannelContext $context): Response
     {
+        if (!$this->expressAvailability->isAvailable($context)) {
+            return $this->pairingNotFound();
+        }
+
         $cart = $this->cartService->getCart($context->getToken(), $context);
         $useCart = (bool) ($request->getPayload()->get('useCart', false));
         if ($cart->getLineItems()->count() >= 1 && !$useCart) {
@@ -213,6 +219,20 @@ class CheckoutController extends StorefrontController
         }
 
         return $this->json($data);
+    }
+
+    /**
+     * One answer for everything a caller may not use or see, so the routes do not reveal what
+     * exists: Express Checkout that is not available here, and (in the pairing routes) an
+     * unknown hash or a pairing of someone else.
+     */
+    private function pairingNotFound(): JsonResponse
+    {
+        return new JsonResponse([
+            'completed' => true,
+            'orderId' => null,
+            'status' => 'NOT_FOUND',
+        ], Response::HTTP_NOT_FOUND);
     }
 
     protected function isRunning(PairingEntity $pairing): bool

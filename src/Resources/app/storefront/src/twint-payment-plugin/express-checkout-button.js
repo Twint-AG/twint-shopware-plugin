@@ -7,7 +7,8 @@ export default class ExpressCheckoutButton extends Plugin {
 
     static options = {
         formSelector: 'form',
-        useCart:false
+        useCart:false,
+        unavailableMessage: ''
     };
 
     loadingPopup = null;
@@ -118,6 +119,21 @@ export default class ExpressCheckoutButton extends Plugin {
     onError(responseText) {
         this.checking = false;
         console.log("Express checkout error: ", responseText);
+
+        // E.g. a 404: Express Checkout stopped being available after the page was rendered.
+        // Tell the shopper instead of leaving the button without any effect.
+        if (this.options.unavailableMessage) {
+            const notice = document.createElement('div');
+            notice.className = 'alert alert-warning m-3';
+            notice.setAttribute('role', 'alert');
+            notice.textContent = this.options.unavailableMessage;
+
+            // The modal is shared with the payment content, which sets a close handler that
+            // cancels its pairing. The notice has nothing to do on close.
+            ExpressCheckoutButton.modal.setOnClosed(() => {});
+            ExpressCheckoutButton.modal.open();
+            ExpressCheckoutButton.modal.updateContent(notice.outerHTML);
+        }
     }
 
 }
